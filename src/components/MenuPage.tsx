@@ -1,0 +1,675 @@
+import React, { useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  Check,
+  Eye,
+  MessageCircle,
+  Minus,
+  Plus,
+  Search,
+} from "lucide-react";
+import type { CuisineName, MenuItem, SiteContent } from "../../shared/types";
+import { formatINR } from "../lib/api";
+import {
+  CUISINES_ORDER,
+  DietaryPill,
+  makeCartKey,
+  type CartSelection,
+} from "./MenuSection";
+import { CuisineEmblemSVG } from "./BotanicalOrnaments";
+
+interface MenuPageProps {
+  menuItems: MenuItem[];
+  siteContent: SiteContent;
+  cartEntries: Record<string, CartSelection>;
+  tableNumber: string;
+  initialCuisine?: "All" | CuisineName;
+  onChangeTableNumber: (tbl: string) => void;
+  onAddToCart: (item: MenuItem, variantLabel?: string, unitPrice?: number) => void;
+  onUpdateCartQty: (cartKey: string, delta: number) => void;
+  onOpenOrderDrawer: () => void;
+  onAddDishToBanquet: (item: MenuItem) => void;
+  onInspectDish: (item: MenuItem) => void;
+  onBackHome: () => void;
+}
+
+interface CuisineHeaderStyle {
+  shortTitle: string;
+  bgPhoto: string;
+  headerBgHex: string;
+}
+
+const CUISINE_STYLES: Record<CuisineName, CuisineHeaderStyle> = {
+  "Olive & Rosemary (European)": {
+    shortTitle: "Olive & Rosemary",
+    bgPhoto: "/media/cuisine-bg-european.jpg",
+    headerBgHex: "#1F2D3D",
+  },
+  "Mehfil-E-Angaar (Tandoor)": {
+    shortTitle: "Mehfil-E-Angaar",
+    bgPhoto: "/media/cuisine-bg-tandoor.jpg",
+    headerBgHex: "#3D2B1F",
+  },
+  "Noor-E-Zaiqa (Indian Heritage)": {
+    shortTitle: "Noor-E-Zaiqa",
+    bgPhoto: "/media/cuisine-bg-indian.jpg",
+    headerBgHex: "#1B3022",
+  },
+  "Mandarin Court (Oriental)": {
+    shortTitle: "Mandarin Court",
+    bgPhoto: "/media/cuisine-bg-oriental.jpg",
+    headerBgHex: "#13808E",
+  },
+  "Artisanal Cafe & Tripura Heritage": {
+    shortTitle: "Cafe & Heritage",
+    bgPhoto: "/media/cuisine-bg-heritage-cafe.jpg",
+    headerBgHex: "#5C6E49",
+  },
+};
+
+const DIETARY_FILTERS = ["All", "Veg", "Eggitarian", "Non-Veg", "Vegan"] as const;
+const DINE_IN_TABLES = [
+  "Table 01",
+  "Table 02",
+  "Table 03",
+  "Table 04",
+  "Table 05",
+  "Table 06",
+  "Table 07",
+  "Table 08",
+  "Table 09",
+  "Table 10",
+  "Garden Terrace T1",
+  "Garden Terrace T2",
+  "Garden Terrace T3",
+  "Cafe Lounge L1",
+];
+
+const MANDARIN_SAUCES = [
+  "Manchurian",
+  "Chilli",
+  "Hot Garlic",
+  "Sweet N Sour",
+  "Kung Pao",
+  "Ginger Wine",
+  "Chilli Oyster",
+];
+
+const MANDARIN_PROTEINS = [
+  { label: "Chicken", price: 329 },
+  { label: "Fish", price: 369 },
+  { label: "Lamb", price: 399 },
+  { label: "Prawn", price: 499 },
+  { label: "Paneer (Veg)", price: 549 },
+];
+
+export const MenuPage: React.FC<MenuPageProps> = ({
+  menuItems,
+  cartEntries,
+  tableNumber,
+  initialCuisine = "All",
+  onChangeTableNumber,
+  onAddToCart,
+  onUpdateCartQty,
+  onOpenOrderDrawer,
+  onAddDishToBanquet,
+  onInspectDish,
+  onBackHome,
+}) => {
+  const [activeCuisine, setActiveCuisine] = useState<"All" | CuisineName>(initialCuisine);
+  const [serviceBannerMode, setServiceBannerMode] = useState<"on_site" | "takeout" | "banquet">(
+    "on_site"
+  );
+  const [dietary, setDietary] = useState<(typeof DIETARY_FILTERS)[number]>("All");
+  const [query, setQuery] = useState("");
+  const [chosenVariant, setChosenVariant] = useState<Record<string, number>>({});
+  const [activeSubAnchor, setActiveSubAnchor] = useState<string>("");
+
+  const allDishes = useMemo(
+    () => menuItems.filter((item) => item.availableRestaurant || item.availableBanquet),
+    [menuItems]
+  );
+
+  const filteredDishes = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return allDishes.filter((item) => {
+      if (activeCuisine !== "All" && item.cuisine !== activeCuisine) return false;
+      if (dietary !== "All") {
+        const matchesMain = item.dietary === dietary;
+        const matchesVariant = item.variants?.some((v) => v.dietary === dietary);
+        if (!matchesMain && !matchesVariant) return false;
+      }
+      if (
+        q &&
+        !item.name.toLowerCase().includes(q) &&
+        !item.cuisine.toLowerCase().includes(q) &&
+        !item.category.toLowerCase().includes(q) &&
+        !item.ingredients.toLowerCase().includes(q) &&
+        !item.description.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [allDishes, activeCuisine, dietary, query]);
+
+  const cuisineSections = useMemo(() => {
+    const order = activeCuisine === "All" ? CUISINES_ORDER : [activeCuisine];
+    return order
+      .map((cuisine) => {
+        const items = filteredDishes.filter((d) => d.cuisine === cuisine);
+        if (items.length === 0) return null;
+        const subCats = Array.from(new Set(items.map((d) => d.category)));
+        return {
+          cuisine,
+          style: CUISINE_STYLES[cuisine],
+          total: items.length,
+          subGroups: subCats.map((subCategory) => ({
+            subCategory,
+            anchorId: `${cuisine.slice(0, 6).replace(/[^a-zA-Z]/g, "")}-${subCategory
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")}`,
+            items: items.filter((d) => d.category === subCategory),
+          })),
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }, [filteredDishes, activeCuisine]);
+
+  const asideLinks = useMemo(
+    () =>
+      cuisineSections.flatMap((sec) =>
+        sec.subGroups.map((sg) => ({
+          id: sg.anchorId,
+          label: sg.subCategory,
+          count: sg.items.length,
+        }))
+      ),
+    [cuisineSections]
+  );
+
+  const headerTheme =
+    activeCuisine === "All"
+      ? {
+          title: "The Menus",
+          bgPhoto: "/media/cuisine-bg-indian.jpg",
+          headerBgHex: "#1B3022",
+        }
+      : {
+          title: CUISINE_STYLES[activeCuisine].shortTitle,
+          bgPhoto: CUISINE_STYLES[activeCuisine].bgPhoto,
+          headerBgHex: CUISINE_STYLES[activeCuisine].headerBgHex,
+        };
+
+  const wokDish = useMemo(
+    () => menuItems.find((m) => m.id === "mc-wok-main-custom"),
+    [menuItems]
+  );
+
+  const totalCartItems = Object.values(cartEntries).reduce((sum, e) => sum + e.qty, 0);
+  const totalCartAmount = Object.values(cartEntries).reduce(
+    (sum, e) => sum + e.unitPrice * e.qty,
+    0
+  );
+
+  const scrollToSubCourse = (id: string) => {
+    setActiveSubAnchor(id);
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F8F4EA] text-[#1B3022]">
+      {/* Compact Service Mode Bar (Deep Forest #1B3022) */}
+      <div className="bg-[#1B3022] px-4 py-2.5 text-[#F8F4EA]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-4 text-xs">
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="inline-flex items-center gap-1 text-[#C5A059] hover:underline"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Home
+            </button>
+            {[
+              { id: "on_site" as const, label: "Dine-In" },
+              { id: "takeout" as const, label: "Takeaway" },
+              { id: "banquet" as const, label: "Banquet" },
+            ].map((mode) => (
+              <label
+                key={mode.id}
+                className={`inline-flex cursor-pointer items-center gap-1.5 ${
+                  serviceBannerMode === mode.id ? "text-[#C5A059]" : "opacity-75"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="serviceMode"
+                  checked={serviceBannerMode === mode.id}
+                  onChange={() => setServiceBannerMode(mode.id)}
+                  className="accent-[#C5A059]"
+                />
+                {mode.label}
+              </label>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <select
+              value={tableNumber}
+              onChange={(e) => onChangeTableNumber(e.target.value)}
+              aria-label="Select Dine-In Table"
+              className="rounded-full border border-[#C5A059]/50 bg-[#122117] px-3 py-1 text-xs text-[#F8F4EA] focus:outline-none"
+            >
+              {DINE_IN_TABLES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={onOpenOrderDrawer}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#C5A059] px-3.5 py-1 text-xs font-semibold text-[#1B3022] hover:bg-[#d8b772]"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              {totalCartItems > 0
+                ? `WhatsApp (${totalCartItems} · ${formatINR(totalCartAmount)})`
+                : "WhatsApp Tray"}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Horizontal Cuisine Tabs */}
+      <div className="border-b border-[#1B3022]/25 bg-[#F8F4EA]">
+        <div className="mx-auto flex max-w-7xl flex-wrap divide-y divide-[#1B3022]/15 md:flex-nowrap md:divide-x md:divide-y-0">
+          <button
+            type="button"
+            onClick={() => setActiveCuisine("All")}
+            className={`flex flex-1 items-center justify-between px-4 py-3.5 text-left text-sm transition-colors ${
+              activeCuisine === "All"
+                ? "bg-[#13808E] text-[#F8F4EA]"
+                : "bg-[#F8F4EA] text-[#1B3022] hover:bg-[#EFE8D8]"
+            }`}
+          >
+            <span>All Menus</span>
+            <span className="font-clean text-xs opacity-80">{allDishes.length}</span>
+          </button>
+
+          {CUISINES_ORDER.map((cuisine) => {
+            const st = CUISINE_STYLES[cuisine];
+            const count = allDishes.filter((d) => d.cuisine === cuisine).length;
+            const isActive = activeCuisine === cuisine;
+            return (
+              <button
+                key={cuisine}
+                type="button"
+                onClick={() => setActiveCuisine(cuisine)}
+                className={`flex flex-1 items-center justify-between gap-2 px-4 py-3.5 text-left text-sm transition-colors ${
+                  isActive
+                    ? "bg-[#13808E] text-[#F8F4EA]"
+                    : "bg-[#F8F4EA] text-[#1B3022] hover:bg-[#EFE8D8]"
+                }`}
+              >
+                <span className="truncate">{st.shortTitle}</span>
+                <span className="font-clean text-xs opacity-75">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Clean Scalloped Split Header with Gold Hairline & Cuisine Emblem */}
+      <div
+        className="relative overflow-hidden text-[#F8F4EA] transition-colors duration-500"
+        style={{ backgroundColor: headerTheme.headerBgHex }}
+      >
+        <div className="mx-auto grid max-w-[1600px] lg:min-h-[260px] lg:grid-cols-12">
+          <div className="relative z-20 flex items-center gap-4 px-6 py-10 sm:px-12 lg:col-span-5">
+            {activeCuisine !== "All" && (
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#C5A059]/45 bg-[#122117]/35 text-[#C5A059]">
+                <CuisineEmblemSVG cuisine={activeCuisine} className="h-9 w-9" />
+              </div>
+            )}
+            <h1 className="font-royal text-4xl text-[#F8F4EA] sm:text-6xl">
+              {headerTheme.title}
+            </h1>
+          </div>
+
+          <div className="relative min-h-[200px] overflow-hidden lg:col-span-7 lg:min-h-full">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 180 420"
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute top-0 left-0 z-10 hidden h-full w-28 lg:block"
+            >
+              <path
+                d="M0 0H145C105 90 175 150 115 225C60 295 160 355 95 420H0V0Z"
+                fill={headerTheme.headerBgHex}
+              />
+              <path
+                d="M145 0C105 90 175 150 115 225C60 295 160 355 95 420"
+                fill="none"
+                stroke="#C5A059"
+                strokeOpacity="0.6"
+                strokeWidth="2.2"
+              />
+            </svg>
+
+            <img
+              src={headerTheme.bgPhoto}
+              alt={headerTheme.title}
+              className="h-full w-full object-cover object-center"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Main Split Aside + Minimalist Menu Ledger */}
+      <div className="mx-auto flex max-w-7xl flex-col lg:flex-row">
+        <aside className="w-full shrink-0 border-b border-[#1B3022]/15 lg:sticky lg:top-20 lg:w-72 lg:self-start lg:border-r lg:border-b-0">
+          {/* Botanical Search & Dietary Panel */}
+          <div className="bg-[#1B3022] p-5 text-[#F8F4EA]">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#C5A059]" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search dish..."
+                aria-label="Search menu"
+                className="font-clean w-full rounded-xl border border-[#F8F4EA]/25 bg-[#122117] py-2 pr-3 pl-9 text-sm text-[#F8F4EA] placeholder:text-[#F8F4EA]/50 focus:border-[#C5A059] focus:outline-none"
+              />
+            </div>
+
+            <div className="mt-3.5 flex flex-wrap gap-1.5">
+              {DIETARY_FILTERS.map((df) => (
+                <button
+                  key={df}
+                  type="button"
+                  onClick={() => setDietary(df)}
+                  className={`font-clean rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    dietary === df
+                      ? "border-[#C5A059] bg-[#C5A059] text-[#1B3022]"
+                      : "border-[#F8F4EA]/25 text-[#F8F4EA] hover:bg-white/10"
+                  }`}
+                >
+                  {df}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="hidden max-h-[60vh] overflow-y-auto p-5 lg:block">
+            <nav aria-label="Menu Courses" className="space-y-1.5">
+              {asideLinks.map((lnk) => (
+                <button
+                  key={lnk.id}
+                  type="button"
+                  onClick={() => scrollToSubCourse(lnk.id)}
+                  className={`c-menu-aside-link w-full py-1 text-left text-base text-[#1B3022] hover:text-[#13808E] ${
+                    activeSubAnchor === lnk.id ? "is-active font-semibold text-[#13808E]" : ""
+                  }`}
+                >
+                  <span className="truncate pr-2">{lnk.label}</span>
+                  <span className="font-clean text-xs opacity-55">{lnk.count}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
+        </aside>
+
+        {/* Minimalist Menu Charts — Clean Name + Price + Add (Click any dish for full details!) */}
+        <div className="n6-paper-texture min-w-0 flex-1 bg-[#F8F4EA] px-5 py-10 sm:px-10">
+          {cuisineSections.map((sec, secIdx) => (
+            <div key={sec.cuisine} className="mb-16 last:mb-0">
+              {/* Architectural Cuisine Chapter Banner */}
+              <div
+                className="mb-10 grid overflow-hidden rounded-3xl border border-[#C5A059]/35 shadow-md md:grid-cols-12"
+                style={{ backgroundColor: sec.style.headerBgHex }}
+              >
+                <div className="relative flex items-center gap-4 p-6 text-[#F8F4EA] md:col-span-6">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#C5A059]/45 bg-black/15 text-[#C5A059]">
+                    <CuisineEmblemSVG cuisine={sec.cuisine} className="h-7 w-7" />
+                  </div>
+                  <div>
+                    <div className="font-editorial text-xs font-semibold uppercase tracking-[0.26em] text-[#C5A059]">
+                      Chapter {["I", "II", "III", "IV", "V"][secIdx] || secIdx + 1} · {sec.total} Dishes
+                    </div>
+                    <h2 className="font-royal text-3xl sm:text-4xl">{sec.style.shortTitle}</h2>
+                  </div>
+                </div>
+                <div className="relative min-h-[148px] md:col-span-6">
+                  <img
+                    src={sec.style.bgPhoto}
+                    alt={sec.cuisine}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-12">
+                {sec.subGroups.map((sub) => (
+                  <section key={sub.subCategory} id={sub.anchorId}>
+                    <div className="mb-4">
+                      <hr className="c-double-rule text-[#1B3022]/40" />
+                      <div className="mt-3 flex items-baseline justify-between gap-4">
+                        <h3 className="font-royal text-2xl text-[#1B3022] sm:text-3xl">
+                          {sub.subCategory}
+                        </h3>
+                        <span className="font-clean text-xs font-semibold text-[#13808E]">
+                          {sub.items.length}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div>
+                      {sub.items.map((dish) => {
+                        const hasVariants = dish.variants && dish.variants.length > 0;
+                        const vIdx = chosenVariant[dish.id] ?? 0;
+                        const activeVariant = hasVariants
+                          ? dish.variants![vIdx] || dish.variants![0]
+                          : undefined;
+                        const effectiveLabel = activeVariant?.label;
+                        const effectivePrice =
+                          serviceBannerMode === "banquet"
+                            ? activeVariant?.banquetPrice ?? dish.banquetPricePerPlate
+                            : activeVariant
+                            ? activeVariant.price
+                            : dish.price;
+                        const effectiveDietary = activeVariant?.dietary || dish.dietary;
+                        const cartKey = makeCartKey(dish.id, effectiveLabel);
+                        const currentQty = cartEntries[cartKey]?.qty || 0;
+
+                        return (
+                          <div
+                            key={dish.id}
+                            className="flex flex-col gap-2 rounded-xl border-t border-[#1B3022]/12 px-2 py-3.5 transition-colors hover:bg-[#EFE8D8]/55"
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <button
+                                type="button"
+                                onClick={() => onInspectDish(dish)}
+                                className="group flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                              >
+                                <DietaryPill dietary={effectiveDietary} />
+                                <span className="font-royal truncate text-xl text-[#1B3022] group-hover:text-[#13808E] group-hover:underline sm:text-2xl">
+                                  {dish.name}
+                                </span>
+                                <Eye className="h-3.5 w-3.5 shrink-0 opacity-35 transition-opacity group-hover:opacity-90" />
+                              </button>
+
+                              <div className="flex shrink-0 items-center gap-3">
+                                <span className="font-clean tabular-nums text-base font-bold text-[#1B3022]">
+                                  {formatINR(effectivePrice)}
+                                </span>
+
+                                {serviceBannerMode === "banquet" || !dish.availableRestaurant ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onAddDishToBanquet(dish)}
+                                    className="font-clean rounded-full border border-[#13808E] px-3 py-1 text-[11px] font-semibold text-[#13808E] hover:bg-[#13808E] hover:text-white"
+                                  >
+                                    + Banquet
+                                  </button>
+                                ) : currentQty === 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onAddToCart(dish, effectiveLabel, effectivePrice)
+                                    }
+                                    className="font-clean inline-flex items-center gap-1 rounded-full border border-[#1B3022] px-3 py-1 text-[11px] font-semibold text-[#1B3022] transition-colors hover:bg-[#1B3022] hover:text-[#F8F4EA]"
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                    Add
+                                  </button>
+                                ) : (
+                                  <div className="inline-flex items-center gap-1 rounded-full bg-[#13808E] px-2.5 py-1 text-[#F8F4EA]">
+                                    <button
+                                      type="button"
+                                      onClick={() => onUpdateCartQty(cartKey, -1)}
+                                      aria-label={`Remove one ${dish.name}`}
+                                    >
+                                      <Minus className="h-3.5 w-3.5" />
+                                    </button>
+                                    <span className="font-clean min-w-[18px] text-center text-xs font-bold">
+                                      {currentQty}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => onUpdateCartQty(cartKey, 1)}
+                                      aria-label={`Add one ${dish.name}`}
+                                    >
+                                      <Plus className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            {hasVariants && (
+                              <div className="flex flex-wrap gap-1.5 pl-1">
+                                {dish.variants!.map((v, idx) => (
+                                  <button
+                                    key={v.label}
+                                    type="button"
+                                    onClick={() =>
+                                      setChosenVariant((prev) => ({ ...prev, [dish.id]: idx }))
+                                    }
+                                    className={`font-clean rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                                      vIdx === idx
+                                        ? "border-[#13808E] bg-[#13808E] text-[#F8F4EA]"
+                                        : "border-[#1B3022]/20 text-[#1B3022] hover:border-[#1B3022]"
+                                    }`}
+                                  >
+                                    {v.label} ·{" "}
+                                    {formatINR(
+                                      serviceBannerMode === "banquet"
+                                        ? v.banquetPrice ??
+                                            Math.max(70, Math.round(v.price * 0.78))
+                                        : v.price
+                                    )}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Mandarin Court 7-Sauce Wok Matrix in Soft Sand #EFE8D8 (Zero red) */}
+                    {sec.cuisine === "Mandarin Court (Oriental)" &&
+                      sub.subCategory === "Oriental Main Course" &&
+                      wokDish && (
+                        <div className="mt-6 rounded-2xl border border-[#13808E]/35 bg-[#EFE8D8] p-5 text-[#1B3022]">
+                          <div className="font-clean mb-3 text-xs font-bold uppercase tracking-[0.16em] text-[#13808E]">
+                            7-Sauce Wok Matrix
+                          </div>
+                          <div className="overflow-x-auto">
+                            <table className="font-clean w-full min-w-[540px] border-collapse text-left text-xs">
+                              <thead>
+                                <tr className="border-b border-[#1B3022]/20 text-[11px] font-bold uppercase text-[#1B3022]">
+                                  <th className="py-2 pr-3">Sauce</th>
+                                  {MANDARIN_PROTEINS.map((p) => (
+                                    <th key={p.label} className="px-2 py-2 text-center">
+                                      {p.label}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {MANDARIN_SAUCES.map((sauce, sIdx) => (
+                                  <tr
+                                    key={sauce}
+                                    className="border-b border-[#1B3022]/10 last:border-b-0"
+                                  >
+                                    <td className="py-2 pr-3 font-semibold text-[#1B3022]">
+                                      {sIdx + 1}. {sauce}
+                                    </td>
+                                    {MANDARIN_PROTEINS.map((prot) => {
+                                      const label = `${prot.label} · ${sauce}`;
+                                      const cartKey = makeCartKey(wokDish.id, label);
+                                      const qty = cartEntries[cartKey]?.qty || 0;
+                                      return (
+                                        <td key={prot.label} className="px-1.5 py-1.5 text-center">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              onAddToCart(wokDish, label, prot.price)
+                                            }
+                                            className={`inline-flex items-center justify-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                                              qty > 0
+                                                ? "border-[#1B3022] bg-[#1B3022] text-[#F8F4EA]"
+                                                : "border-[#13808E]/40 bg-[#F8F4EA] text-[#13808E] hover:bg-[#13808E] hover:text-white"
+                                            }`}
+                                          >
+                                            {qty > 0 ? (
+                                              <>
+                                                <Check className="h-3 w-3" />
+                                                {qty} × {formatINR(prot.price)}
+                                              </>
+                                            ) : (
+                                              formatINR(prot.price)
+                                            )}
+                                          </button>
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+                  </section>
+                ))}
+              </div>
+            </div>
+          ))}
+
+          {cuisineSections.length === 0 && (
+            <div className="rounded-3xl border border-[#1B3022]/25 p-12 text-center">
+              <p className="font-royal text-2xl">No dishes matched.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveCuisine("All");
+                  setDietary("All");
+                  setQuery("");
+                }}
+                className="c-btn mt-4 rounded-full"
+              >
+                Show All Dishes
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

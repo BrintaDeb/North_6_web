@@ -1,7 +1,7 @@
-data/auth.json
-__pycache__/
-*.pyc
-.vercel
-north6_site.html
-
-.vercel
+node_modules/
+dist/
+.vercel/
+.env
+.env.*
+npm-debug.log*
+*.local

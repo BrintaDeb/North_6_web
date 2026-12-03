@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 300" fill="none">
+  <rect width="320" height="300" rx="64" fill="#1B3022"/>
+  <path d="M146 44H198L146 122V44Z" fill="#D6272B"/>
+  <path fill-rule="evenodd" clip-rule="evenodd" d="
+    M44 54
+    H78
+    L144 152
+    L214 44
+    H268
+    L184 176
+    C174 192 176 212 193 221
+    C211 230 234 221 241 201
+    C248 181 236 160 216 156
+    L206 154
+    L232 116
+    C274 125 296 166 285 208
+    C273 254 223 276 175 256
+    C152 246 134 228 119 206
+    L84 152
+    V250
+    H44
+    V54
+    Z
+  " fill="#C5A059"/>
+</svg>

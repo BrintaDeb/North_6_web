@@ -1,0 +1,303 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "More Sugar";
+  src: url("/fonts/MoreSugar.woff") format("woff");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "More Sugar Thin";
+  src: url("/fonts/MoreSugarThin.woff") format("woff");
+  font-weight: 300 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@layer base {
+  :root {
+    --n6-cream: #f8f4ea;
+    --n6-sand: #efe8d8;
+    --n6-forest: #1b3022;
+    --n6-forest-deep: #122117;
+    --n6-teal: #13808e;
+    --n6-gold: #c5a059;
+    --n6-gold-deep: #8f5e00;
+    --n6-navy: #1f2d3d;
+    --n6-sage: #5c6e49;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    background-color: #f8f4ea;
+    color: #1b3022;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, .font-royal {
+    font-family: "More Sugar", "Caveat", cursive, sans-serif;
+    letter-spacing: 0.015em;
+  }
+
+  h3, h4, .font-serif-display {
+    font-family: "More Sugar", "Cormorant Garamond", cursive, serif;
+  }
+
+  .font-editorial {
+    font-family: "Cormorant Garamond", Georgia, serif;
+  }
+
+  .font-clean {
+    font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Tactile fine linen grain backdrop overlay */
+.n6-paper-texture {
+  background-image:
+    radial-gradient(rgba(197, 160, 89, 0.06) 1px, transparent 0),
+    radial-gradient(rgba(27, 48, 34, 0.035) 1px, transparent 0);
+  background-size: 32px 32px, 18px 18px;
+  background-position: 0 0, 9px 9px;
+}
+
+/* Slow ambient reveal motion */
+@keyframes n6-float-slow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.n6-float-slow {
+  animation: n6-float-slow 6s ease-in-out infinite;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(18, 33, 23, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+/* Signature architectural clip-path wipe buttons (Zero red) */
+.c-btn {
+  position: relative;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.9rem;
+  padding: 0 1.6rem;
+  border: 1px solid #1b3022;
+  background: transparent;
+  color: #f8f4ea;
+  font-family: "More Sugar", "Plus Jakarta Sans", sans-serif;
+  font-size: 0.92rem;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.35s cubic-bezier(0.23, 1, 0.32, 1), border-color 0.35s;
+}
+.c-btn::before {
+  content: "";
+  position: absolute;
+  inset: -0.5px;
+  z-index: -10;
+  background-color: #1b3022;
+  clip-path: inset(0);
+  transition: clip-path 0.35s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.c-btn:hover,
+.c-btn:focus-visible {
+  color: #1b3022;
+}
+.c-btn:hover::before,
+.c-btn:focus-visible::before {
+  clip-path: inset(100% 0 0);
+}
+
+.c-btn-light {
+  border-color: #f8f4ea;
+  color: #1b3022;
+}
+.c-btn-light::before {
+  background-color: #f8f4ea;
+}
+.c-btn-light:hover,
+.c-btn-light:focus-visible {
+  color: #f8f4ea;
+}
+
+.c-btn-outlined {
+  border-color: #1b3022;
+  background-color: #f8f4ea;
+  color: #1b3022;
+}
+.c-btn-outlined::before {
+  background-color: #1b3022;
+  clip-path: inset(100% 0 0);
+}
+.c-btn-outlined:hover,
+.c-btn-outlined:focus-visible {
+  color: #f8f4ea;
+}
+.c-btn-outlined:hover::before,
+.c-btn-outlined:focus-visible::before {
+  clip-path: inset(0);
+}
+
+.c-double-rule {
+  border: 0;
+  border-top: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  height: 0.28rem;
+  margin: 0;
+}
+
+.c-stamp {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-radius: 9999px;
+  aspect-ratio: 1 / 1;
+}
+.c-stamp::before,
+.c-stamp::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border: 1.5px solid currentColor;
+  border-radius: 9999px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.c-stamp::before {
+  width: calc(100% - 14px);
+  height: calc(100% - 14px);
+}
+.c-stamp::after {
+  width: calc(100% - 24px);
+  height: calc(100% - 24px);
+}
+
+.c-menu-aside-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 0;
+  transition: padding-left 0.35s cubic-bezier(0.23, 1, 0.32, 1), color 0.25s ease;
+}
+.c-menu-aside-link::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1.4rem;
+  height: 1px;
+  background-color: currentColor;
+  transform: translateY(-50%) scaleX(0);
+  transform-origin: left;
+  transition: transform 0.35s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.c-menu-aside-link:hover,
+.c-menu-aside-link.is-active {
+  padding-left: 1.9rem;
+}
+.c-menu-aside-link:hover::before,
+.c-menu-aside-link.is-active::before {
+  transform: translateY(-50%) scaleX(1);
+}
+
+@keyframes n6-caustic-drift {
+  0%, 100% {
+    transform: translate3d(-3%, -3%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, 2%, 0) scale(1.04);
+  }
+}
+
+/* Water-Glass Tilt Panels 2.0 (Beveled Crystal Refraction — Zero Red) */
+.water-glass-dark {
+  background: linear-gradient(145deg, rgba(24, 45, 31, 0.94), rgba(14, 28, 19, 0.9));
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  border: 1px solid rgba(197, 160, 89, 0.52);
+  box-shadow:
+    0 28px 60px -16px rgba(9, 18, 12, 0.62),
+    0 6px 18px -6px rgba(197, 160, 89, 0.16),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.34),
+    inset 0 -1px 1px rgba(197, 160, 89, 0.24);
+}
+
+.water-glass-light {
+  background: linear-gradient(155deg, rgba(255, 253, 248, 0.97), rgba(244, 238, 224, 0.92));
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid rgba(197, 160, 89, 0.42);
+  box-shadow:
+    0 24px 48px -18px rgba(27, 48, 34, 0.18),
+    0 4px 12px -4px rgba(197, 160, 89, 0.14),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(197, 160, 89, 0.24);
+}
+
+.water-glass-emerald {
+  background: linear-gradient(145deg, rgba(22, 118, 130, 0.94), rgba(13, 84, 94, 0.92));
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid rgba(248, 244, 234, 0.48);
+  box-shadow:
+    0 28px 62px -16px rgba(10, 32, 36, 0.56),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.32),
+    inset 0 -1px 1px rgba(197, 160, 89, 0.28);
+}
+
+.water-caustic-layer {
+  animation: n6-caustic-drift 9s ease-in-out infinite;
+}
+
+.n6-input:user-invalid {
+  border-color: #8f5e00;
+  background-color: rgba(197, 160, 89, 0.08);
+}
+.n6-input:user-valid {
+  border-color: #13808e;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .water-caustic-layer {
+    animation: none !important;
+  }
+}
