@@ -46,6 +46,9 @@ function ensureDbFile(): North6Database {
       return seeded;
     }
     const parsed = readInitialDiskOrSeed();
+    if (parsed.siteContent && !parsed.siteContent.socialLinks) {
+      parsed.siteContent.socialLinks = structuredClone(INITIAL_DB.siteContent.socialLinks);
+    }
     if (!parsed.schemaVersion || parsed.schemaVersion < CURRENT_SCHEMA_VERSION) {
       const upgraded: North6Database = {
         ...structuredClone(INITIAL_DB),

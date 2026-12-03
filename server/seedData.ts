@@ -34,6 +34,13 @@ export const INITIAL_DB: North6Database = {
       "The level of detail in the decor and the seamless coordination made our wedding night absolutely magical. NORTH 6 isn't just a venue; it's an experience of true hospitality.",
     testimonialAuthor: "Sarah & Michael",
     testimonialEvent: "Wedding Reception · Grand Majestic Hall",
+    socialLinks: {
+      facebook: "https://www.facebook.com/",
+      instagram: "https://www.instagram.com/",
+      youtube: "https://www.youtube.com/",
+      twitter: "https://x.com/",
+      yelp: "https://www.yelp.com/",
+    },
   },
   menuItems: PDF_FULL_MENU,
   banquetHalls: [

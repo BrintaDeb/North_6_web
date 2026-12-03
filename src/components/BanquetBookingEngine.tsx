@@ -370,9 +370,9 @@ export const BanquetBookingEngine: React.FC<BanquetBookingEngineProps> = ({
         ) : (
           <form onSubmit={handleSubmit} className="grid gap-8 lg:grid-cols-12">
             {/* Left 8 Columns */}
-            <div className="space-y-8 lg:col-span-8">
+            <div className="min-w-0 space-y-6 sm:space-y-8 lg:col-span-8">
               {/* STEP 1 */}
-              <div className="water-glass-light rounded-3xl p-6 sm:p-8">
+              <div className="water-glass-light rounded-3xl p-4 sm:p-8">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#8F5E00]">
                     Step 01 · Space &amp; Celebration Style
@@ -493,7 +493,7 @@ export const BanquetBookingEngine: React.FC<BanquetBookingEngineProps> = ({
               </div>
 
               {/* STEP 2 */}
-              <div className="water-glass-light rounded-3xl p-6 sm:p-8">
+              <div className="water-glass-light rounded-3xl p-4 sm:p-8">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#8F5E00]">
                     Step 02 · Event Date &amp; Venue Timing Slot
@@ -587,7 +587,7 @@ export const BanquetBookingEngine: React.FC<BanquetBookingEngineProps> = ({
               </div>
 
               {/* STEP 3: Multi-Cuisine Banquet Menu Builder */}
-              <div className="water-glass-light rounded-3xl p-6 sm:p-8">
+              <div className="water-glass-light rounded-3xl p-4 sm:p-8">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#8F5E00]">
@@ -717,7 +717,7 @@ export const BanquetBookingEngine: React.FC<BanquetBookingEngineProps> = ({
               </div>
 
               {/* STEP 4 */}
-              <div className="water-glass-light rounded-3xl p-6 sm:p-8">
+              <div className="water-glass-light rounded-3xl p-4 sm:p-8">
                 <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#8F5E00]">
                   Step 04 · Host &amp; Coordinator Details
                 </span>
@@ -798,7 +798,7 @@ export const BanquetBookingEngine: React.FC<BanquetBookingEngineProps> = ({
             </div>
 
             {/* Right 4 Columns */}
-            <div className="lg:col-span-4">
+            <div className="min-w-0 lg:col-span-4">
               <div className="lg:sticky lg:top-24">
                 <WaterGlassTiltPanel
                   variant="emerald"

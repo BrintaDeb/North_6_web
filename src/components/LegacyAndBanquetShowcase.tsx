@@ -25,10 +25,10 @@ export const LegacyAndBanquetShowcase: React.FC<LegacyAndBanquetShowcaseProps> =
       {/* Creative Courtyard Triad on Tactile Paper Grain #F8F4EA */}
       <section
         id="banquet"
-        className="n6-paper-texture relative overflow-hidden bg-[#F8F4EA] py-20 text-[#1B3022] sm:py-24"
+        className="n6-paper-texture relative overflow-hidden bg-[#F8F4EA] py-14 text-[#1B3022] sm:py-24"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mb-12 flex flex-wrap items-end justify-between gap-4 border-b border-[#C5A059]/35 pb-5">
+          <div className="mb-10 flex flex-col items-center justify-between gap-4 border-b border-[#C5A059]/35 pb-5 text-center sm:mb-12 sm:flex-row sm:items-end sm:text-left">
             <div>
               <h2 className="font-royal text-4xl text-[#1B3022] sm:text-5xl">
                 Our Spaces
@@ -37,14 +37,14 @@ export const LegacyAndBanquetShowcase: React.FC<LegacyAndBanquetShowcaseProps> =
             <button
               type="button"
               onClick={() => onSelectHallForBooking(halls[0]?.id || "hall-grand-majestic")}
-              className="c-btn rounded-full"
+              className="c-btn w-full rounded-full sm:w-auto"
             >
               Reserve Event
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="grid items-end gap-7 lg:grid-cols-3">
+          <div className="grid items-stretch gap-6 lg:grid-cols-3 lg:items-end lg:gap-7">
             {halls.map((hall, idx) => {
               const isCenterArch = idx === 1;
               return (
@@ -55,7 +55,7 @@ export const LegacyAndBanquetShowcase: React.FC<LegacyAndBanquetShowcaseProps> =
                   rippleIntensity="medium"
                   className={`cursor-pointer ${isCenterArch ? "lg:-translate-y-3" : ""}`}
                   onClick={() => onSelectHallForBooking(hall.id)}
-                  innerClassName="relative flex h-full flex-col p-4"
+                  innerClassName="relative flex h-full flex-col p-3.5 sm:p-4"
                 >
                   <CornerFiligreeSVG
                     className={`pointer-events-none absolute top-2 right-2 h-8 w-8 ${
@@ -67,8 +67,8 @@ export const LegacyAndBanquetShowcase: React.FC<LegacyAndBanquetShowcaseProps> =
                   <div
                     className={`relative overflow-hidden ${
                       isCenterArch
-                        ? "h-72 rounded-t-[105px] rounded-b-2xl ring-1 ring-[#C5A059]/45"
-                        : "h-64 rounded-2xl"
+                        ? "h-60 rounded-t-[84px] rounded-b-2xl ring-1 ring-[#C5A059]/45 sm:h-72 sm:rounded-t-[105px]"
+                        : "h-56 rounded-2xl sm:h-64"
                     }`}
                   >
                     <img
@@ -147,18 +147,18 @@ export const LegacyAndBanquetShowcase: React.FC<LegacyAndBanquetShowcaseProps> =
       </section>
 
       {/* Coastal Teal #13808E Architectural Legacy & Quote Strip */}
-      <section className="relative overflow-hidden bg-[#13808E] py-16 text-[#F8F4EA] sm:py-22">
-        <BotanicalSprigSVG className="pointer-events-none absolute top-4 right-10 h-60 w-60 text-[#F8F4EA]/10" />
+      <section className="relative overflow-hidden bg-[#13808E] py-14 text-[#F8F4EA] sm:py-22">
+        <BotanicalSprigSVG className="pointer-events-none absolute top-4 right-10 h-44 w-44 text-[#F8F4EA]/10 sm:h-60 sm:w-60" />
 
-        <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
+        <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-8 px-4 text-center sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:text-left">
           <div className="lg:col-span-7">
-            <h2 className="font-royal text-4xl text-[#F8F4EA] sm:text-5xl">
+            <h2 className="font-royal text-3xl text-[#F8F4EA] sm:text-5xl">
               {siteContent.legacyTitle}
             </h2>
-            <blockquote className="font-editorial mt-5 text-2xl italic leading-relaxed text-[#F8F4EA]/95 sm:text-3xl">
+            <blockquote className="font-editorial mt-4 text-xl italic leading-relaxed text-[#F8F4EA]/95 sm:mt-5 sm:text-3xl">
               &ldquo;{siteContent.testimonialQuote}&rdquo;
             </blockquote>
-            <div className="font-clean mt-5 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.22em] text-[#EFE8D8]/85">
+            <div className="font-clean mt-4 flex items-center justify-center gap-3 text-xs font-semibold uppercase tracking-[0.22em] text-[#EFE8D8]/85 sm:mt-5 lg:justify-start">
               <span className="h-px w-8 bg-[#C5A059]" />
               {siteContent.testimonialAuthor}
             </div>
@@ -169,13 +169,13 @@ export const LegacyAndBanquetShowcase: React.FC<LegacyAndBanquetShowcaseProps> =
               variant="dark"
               maxTilt={7}
               rippleIntensity="medium"
-              className="rounded-t-[110px]! rounded-b-3xl!"
-              innerClassName="p-3"
+              className="rounded-t-[86px]! rounded-b-3xl! sm:rounded-t-[110px]!"
+              innerClassName="p-2.5 sm:p-3"
             >
               <img
                 src="/media/legacy-architectural-sketch.png"
                 alt="NORTH 6 Estate Illustration"
-                className="h-64 w-full rounded-t-[96px] rounded-b-2xl object-cover"
+                className="h-56 w-full rounded-t-[74px] rounded-b-2xl object-cover sm:h-64 sm:rounded-t-[96px]"
               />
             </WaterGlassTiltPanel>
           </div>

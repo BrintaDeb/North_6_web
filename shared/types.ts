@@ -156,6 +156,13 @@ export interface SiteContent {
   testimonialQuote: string;
   testimonialAuthor: string;
   testimonialEvent: string;
+  socialLinks?: {
+    facebook?: string;
+    instagram?: string;
+    youtube?: string;
+    twitter?: string;
+    yelp?: string;
+  };
 }
 
 export interface North6Database {

@@ -101,6 +101,7 @@ export const WaterGlassTiltPanel: React.FC<WaterGlassTiltPanelProps> = ({
     if (!el) return;
 
     const handleMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
       const rect = el.getBoundingClientRect();
       const px = (e.clientX - rect.left) / rect.width;
       const py = (e.clientY - rect.top) / rect.height;

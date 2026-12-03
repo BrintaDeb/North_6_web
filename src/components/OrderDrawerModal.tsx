@@ -168,7 +168,7 @@ export const OrderDrawerModal: React.FC<OrderDrawerModalProps> = ({
         e.preventDefault();
         resetAndClose();
       }}
-      className="m-auto w-full max-w-2xl overflow-hidden rounded-3xl border border-[#C5A059]/60 bg-[#F8F4EA] p-0 text-[#1B3022] shadow-2xl"
+      className="m-auto w-[calc(100%-1.25rem)] max-w-2xl overflow-hidden rounded-3xl border border-[#C5A059]/60 bg-[#F8F4EA] p-0 text-[#1B3022] shadow-2xl sm:w-full"
     >
       <div className="flex items-center justify-between border-b border-[#C5A059]/30 bg-[#1B3022] px-6 py-4 text-[#F8F4EA]">
         <div>

@@ -78,7 +78,7 @@ export const DishDetailModal: React.FC<DishDetailModalProps> = ({
         e.preventDefault();
         onClose();
       }}
-      className="m-auto w-full max-w-xl overflow-hidden rounded-3xl border border-[#C5A059]/60 bg-[#F8F4EA] p-0 text-[#1B3022] shadow-2xl"
+      className="m-auto w-[calc(100%-1.25rem)] max-w-xl overflow-hidden rounded-3xl border border-[#C5A059]/60 bg-[#F8F4EA] p-0 text-[#1B3022] shadow-2xl sm:w-full"
     >
       <div className="relative h-56 w-full overflow-hidden bg-[#1B3022]">
         <img src={dish.image} alt={dish.name} className="h-full w-full object-cover" />

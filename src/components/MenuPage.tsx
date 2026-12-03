@@ -220,47 +220,49 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F8F4EA] text-[#1B3022]">
-      {/* Compact Service Mode Bar (Deep Forest #1B3022) */}
-      <div className="bg-[#1B3022] px-4 py-2.5 text-[#F8F4EA]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-4 text-xs">
+      {/* Compact Service Mode Bar (Responsive 2-row Mobile Alignment) */}
+      <div className="bg-[#1B3022] px-4 py-3 text-[#F8F4EA]">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs sm:justify-start sm:gap-4">
             <button
               type="button"
               onClick={onBackHome}
-              className="inline-flex items-center gap-1 text-[#C5A059] hover:underline"
+              className="inline-flex min-h-[36px] items-center gap-1 text-[#C5A059] hover:underline"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Home
             </button>
-            {[
-              { id: "on_site" as const, label: "Dine-In" },
-              { id: "takeout" as const, label: "Takeaway" },
-              { id: "banquet" as const, label: "Banquet" },
-            ].map((mode) => (
-              <label
-                key={mode.id}
-                className={`inline-flex cursor-pointer items-center gap-1.5 ${
-                  serviceBannerMode === mode.id ? "text-[#C5A059]" : "opacity-75"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="serviceMode"
-                  checked={serviceBannerMode === mode.id}
-                  onChange={() => setServiceBannerMode(mode.id)}
-                  className="accent-[#C5A059]"
-                />
-                {mode.label}
-              </label>
-            ))}
+            <div className="flex items-center gap-3.5">
+              {[
+                { id: "on_site" as const, label: "Dine-In" },
+                { id: "takeout" as const, label: "Takeaway" },
+                { id: "banquet" as const, label: "Banquet" },
+              ].map((mode) => (
+                <label
+                  key={mode.id}
+                  className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 ${
+                    serviceBannerMode === mode.id ? "font-semibold text-[#C5A059]" : "opacity-80"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="serviceMode"
+                    checked={serviceBannerMode === mode.id}
+                    onChange={() => setServiceBannerMode(mode.id)}
+                    className="accent-[#C5A059]"
+                  />
+                  {mode.label}
+                </label>
+              ))}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:gap-2.5">
             <select
               value={tableNumber}
               onChange={(e) => onChangeTableNumber(e.target.value)}
               aria-label="Select Dine-In Table"
-              className="rounded-full border border-[#C5A059]/50 bg-[#122117] px-3 py-1 text-xs text-[#F8F4EA] focus:outline-none"
+              className="min-h-[38px] w-full rounded-full border border-[#C5A059]/50 bg-[#122117] px-3 py-1.5 text-xs text-[#F8F4EA] focus:outline-none sm:w-auto"
             >
               {DINE_IN_TABLES.map((t) => (
                 <option key={t} value={t}>
@@ -272,31 +274,33 @@ export const MenuPage: React.FC<MenuPageProps> = ({
             <button
               type="button"
               onClick={onOpenOrderDrawer}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#C5A059] px-3.5 py-1 text-xs font-semibold text-[#1B3022] hover:bg-[#d8b772]"
+              className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#C5A059] px-3.5 py-1.5 text-xs font-semibold text-[#1B3022] hover:bg-[#d8b772] sm:w-auto"
             >
-              <MessageCircle className="h-3.5 w-3.5" />
-              {totalCartItems > 0
-                ? `WhatsApp (${totalCartItems} · ${formatINR(totalCartAmount)})`
-                : "WhatsApp Tray"}
+              <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {totalCartItems > 0
+                  ? `Tray (${totalCartItems} · ${formatINR(totalCartAmount)})`
+                  : "WhatsApp Tray"}
+              </span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* Horizontal Cuisine Tabs */}
-      <div className="border-b border-[#1B3022]/25 bg-[#F8F4EA]">
-        <div className="mx-auto flex max-w-7xl flex-wrap divide-y divide-[#1B3022]/15 md:flex-nowrap md:divide-x md:divide-y-0">
+      {/* Horizontal Cuisine Tabs (Snap-Scroll on Mobile, Even Columns on Desktop) */}
+      <div className="border-b border-[#1B3022]/20 bg-[#F8F4EA]">
+        <div className="no-scrollbar mx-auto flex max-w-7xl snap-x flex-nowrap overflow-x-auto divide-x divide-[#1B3022]/12">
           <button
             type="button"
             onClick={() => setActiveCuisine("All")}
-            className={`flex flex-1 items-center justify-between px-4 py-3.5 text-left text-sm transition-colors ${
+            className={`flex min-w-[128px] shrink-0 snap-start items-center justify-between gap-2 px-4 py-3.5 text-left text-sm transition-colors md:min-w-0 md:flex-1 ${
               activeCuisine === "All"
                 ? "bg-[#13808E] text-[#F8F4EA]"
                 : "bg-[#F8F4EA] text-[#1B3022] hover:bg-[#EFE8D8]"
             }`}
           >
             <span>All Menus</span>
-            <span className="font-clean text-xs opacity-80">{allDishes.length}</span>
+            <span className="font-clean tabular-nums text-xs opacity-80">{allDishes.length}</span>
           </button>
 
           {CUISINES_ORDER.map((cuisine) => {
@@ -308,14 +312,14 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                 key={cuisine}
                 type="button"
                 onClick={() => setActiveCuisine(cuisine)}
-                className={`flex flex-1 items-center justify-between gap-2 px-4 py-3.5 text-left text-sm transition-colors ${
+                className={`flex min-w-[162px] shrink-0 snap-start items-center justify-between gap-2 px-4 py-3.5 text-left text-sm transition-colors md:min-w-0 md:flex-1 ${
                   isActive
                     ? "bg-[#13808E] text-[#F8F4EA]"
                     : "bg-[#F8F4EA] text-[#1B3022] hover:bg-[#EFE8D8]"
                 }`}
               >
                 <span className="truncate">{st.shortTitle}</span>
-                <span className="font-clean text-xs opacity-75">{count}</span>
+                <span className="font-clean tabular-nums text-xs opacity-75">{count}</span>
               </button>
             );
           })}
@@ -402,6 +406,26 @@ export const MenuPage: React.FC<MenuPageProps> = ({
               ))}
             </div>
           </div>
+
+          {/* Mobile Quick Course Jump Strip */}
+          {asideLinks.length > 0 && (
+            <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto bg-[#EFE8D8]/85 px-4 py-2.5 lg:hidden">
+              {asideLinks.map((lnk) => (
+                <button
+                  key={lnk.id}
+                  type="button"
+                  onClick={() => scrollToSubCourse(lnk.id)}
+                  className={`font-clean shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    activeSubAnchor === lnk.id
+                      ? "border-[#13808E] bg-[#13808E] text-[#F8F4EA]"
+                      : "border-[#1B3022]/15 bg-[#F8F4EA] text-[#1B3022]"
+                  }`}
+                >
+                  {lnk.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="hidden max-h-[60vh] overflow-y-auto p-5 lg:block">
             <nav aria-label="Menu Courses" className="space-y-1.5">

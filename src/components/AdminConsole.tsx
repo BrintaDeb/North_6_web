@@ -1094,6 +1094,28 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                   className="w-full rounded-xl border border-[#1B3022]/20 bg-white px-3 py-2 text-sm"
                 />
               </div>
+              {(["instagram", "facebook", "youtube", "twitter", "yelp"] as const).map((plat) => (
+                <div key={plat}>
+                  <label className="mb-1 block text-xs font-semibold uppercase">
+                    {plat === "twitter" ? "Twitter / X" : plat} URL
+                  </label>
+                  <input
+                    type="url"
+                    value={copyDraft.socialLinks?.[plat] || ""}
+                    onChange={(e) =>
+                      setCopyDraft({
+                        ...copyDraft,
+                        socialLinks: {
+                          ...(copyDraft.socialLinks || {}),
+                          [plat]: e.target.value,
+                        },
+                      })
+                    }
+                    placeholder={`https://www.${plat === "twitter" ? "x" : plat}.com/...`}
+                    className="w-full rounded-xl border border-[#1B3022]/20 bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+              ))}
             </div>
 
             <button
