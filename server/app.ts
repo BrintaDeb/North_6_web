@@ -1,8 +1,37 @@
+import crypto from "node:crypto";
 import express from "express";
 import {
+  clearAdminSessionCookie,
+  getAuthenticatedAdmin,
+  getGuestScopedIds,
+  grantGuestReceiptAccess,
+  isAdminAuthConfigured,
+  issueAdminSessionCookie,
+  requireAdmin,
+  verifyAdminCredentials,
+} from "./auth.js";
+import {
+  buildSignedSnapshot,
+  createDailyBackup,
+  listDailyBackups,
+} from "./backup.js";
+import {
+  apiRateLimiter,
+  checkLoginRateLimit,
+  clearLoginFailures,
+  createSecurityHeadersMiddleware,
+  ensureHttpsMiddleware,
+  isBotHoneypotTriggered,
+  isSafePublicHttpsUrl,
+  recordLoginFailure,
+  writeRateLimiter,
+} from "./security.js";
+import {
   addBanquetBooking,
+  addContactInquiry,
   addRestaurantOrder,
   deleteMenuItem,
+  getPublicSiteContent,
   isSlotUnavailable,
   readDb,
   resetDbToSeed,
@@ -12,27 +41,24 @@ import {
   updateSiteContent,
   upsertMenuItem,
 } from "./store.js";
+import {
+  AdminMenuItemSchema,
+  AdminSiteContentSchema,
+  BanquetBookingSchema,
+  BookingStatusSchema,
+  ContactInquirySchema,
+  LoginSchema,
+  OrderSchema,
+  OrderStatusSchema,
+  SlotQuerySchema,
+  ToggleSlotSchema,
+} from "./validation.js";
 import type {
   BanquetBooking,
   MenuItem,
   OrderedMenuEntry,
   RestaurantOrder,
 } from "../shared/types";
-
-const ADMIN_PASSCODE = process.env.NORTH6_ADMIN_PASSCODE || "north6admin";
-
-function requireAdmin(
-  req: express.Request,
-  res: express.Response,
-  next: express.NextFunction
-) {
-  const token = req.header("x-admin-passcode");
-  if (token !== ADMIN_PASSCODE) {
-    res.status(401).json({ error: "Invalid admin passcode." });
-    return;
-  }
-  next();
-}
 
 function formatWhatsAppKitchenTicket(
   order: Omit<RestaurantOrder, "whatsappMessage" | "whatsappUrl">
@@ -59,15 +85,30 @@ function formatWhatsAppKitchenTicket(
   return lines.filter(Boolean).join("\n");
 }
 
+function timingSafeBearerMatch(authHeader: string | undefined, secret: string | undefined): boolean {
+  if (!authHeader || !secret || secret.length < 16) return false;
+  const expected = `Bearer ${secret}`;
+  const a = Buffer.from(authHeader, "utf-8");
+  const b = Buffer.from(expected, "utf-8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 export function createApiApp(): express.Express {
   const app = express();
-  app.use(express.json({ limit: "3mb" }));
+  app.disable("x-powered-by");
+  app.set("trust proxy", 1);
 
-  // Public bootstrap payload
+  app.use(ensureHttpsMiddleware);
+  app.use(createSecurityHeadersMiddleware());
+  app.use("/api", apiRateLimiter);
+  app.use(express.json({ limit: "1mb" }));
+
+  // Public bootstrap payload (private keys, webhooks, bookings & orders never returned here)
   app.get("/api/bootstrap", (_req, res) => {
     const db = readDb();
     res.json({
-      siteContent: db.siteContent,
+      siteContent: getPublicSiteContent(db),
       menuItems: db.menuItems,
       banquetHalls: db.banquetHalls,
       banquetPackages: db.banquetPackages,
@@ -76,14 +117,17 @@ export function createApiApp(): express.Express {
     });
   });
 
-  // Check slot availability for a given hall and date
+  // Check slot availability for a given hall and date (never exposes customer details)
   app.get("/api/slots/availability", (req, res) => {
-    const hallId = String(req.query.hallId || "");
-    const date = String(req.query.date || "");
-    if (!hallId || !date) {
-      res.status(400).json({ error: "hallId and date are required" });
+    const parsed = SlotQuerySchema.safeParse({
+      hallId: req.query.hallId,
+      date: req.query.date,
+    });
+    if (!parsed.success) {
+      res.status(400).json({ error: "Valid hallId and YYYY-MM-DD date are required." });
       return;
     }
+    const { hallId, date } = parsed.data;
     const db = readDb();
     const availability = db.banquetSlots.map((slot) => {
       const status = isSlotUnavailable(db, hallId, date, slot.id);
@@ -96,8 +140,53 @@ export function createApiApp(): express.Express {
     res.json({ hallId, date, slots: availability });
   });
 
+  // Scoped guest reservation history: strictly returns ONLY records signed for this browser session
+  app.get("/api/my-reservations", (req, res) => {
+    const scoped = getGuestScopedIds(req);
+    if (scoped.orderIds.length === 0 && scoped.bookingIds.length === 0) {
+      res.json({ orders: [], bookings: [] });
+      return;
+    }
+    const db = readDb();
+    const orders = db.restaurantOrders.filter((o) => scoped.orderIds.includes(o.id));
+    const bookings = db.banquetBookings.filter((b) => scoped.bookingIds.includes(b.id));
+    res.json({ orders, bookings });
+  });
+
+  // Public concierge contact submission with honeypot, rate limiting & strict validation
+  app.post("/api/contact", writeRateLimiter, (req, res) => {
+    if (isBotHoneypotTriggered(req.body)) {
+      res.status(400).json({ error: "Invalid request." });
+      return;
+    }
+    const parsed = ContactInquirySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || "Please check your contact form inputs." });
+      return;
+    }
+    const { name, phone, message } = parsed.data;
+    const saved = addContactInquiry({
+      id: `inq-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+      name,
+      phone,
+      message,
+      createdAt: new Date().toISOString(),
+    });
+    res.status(201).json({ ok: true, id: saved.id });
+  });
+
   // Create Banquet Hall Booking with Time Slot + Ordered Banquet Menu
-  app.post("/api/banquet-bookings", (req, res) => {
+  app.post("/api/banquet-bookings", writeRateLimiter, (req, res) => {
+    if (isBotHoneypotTriggered(req.body)) {
+      res.status(400).json({ error: "Invalid request." });
+      return;
+    }
+    const parsed = BanquetBookingSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || "Please check your reservation inputs." });
+      return;
+    }
+
     const db = readDb();
     const {
       hallId,
@@ -111,19 +200,13 @@ export function createApiApp(): express.Express {
       customerEmail,
       notes,
       orderedMenu,
-    } = req.body as {
-      hallId: string;
-      packageId: string;
-      eventType: string;
-      date: string;
-      slotId: string;
-      guestCount: number;
-      customerName: string;
-      customerPhone: string;
-      customerEmail: string;
-      notes?: string;
-      orderedMenu: { menuItemId: string; quantity: number; variantLabel?: string }[];
-    };
+    } = parsed.data;
+
+    const today = new Date().toISOString().slice(0, 10);
+    if (date < today) {
+      res.status(400).json({ error: "Please select today or an upcoming date." });
+      return;
+    }
 
     const hall = db.banquetHalls.find((h) => h.id === hallId);
     const pkg = db.banquetPackages.find((p) => p.id === packageId);
@@ -133,12 +216,7 @@ export function createApiApp(): express.Express {
       res.status(400).json({ error: "Invalid hall, package, or time slot selected." });
       return;
     }
-    if (!date || !customerName?.trim() || !customerPhone?.trim()) {
-      res.status(400).json({ error: "Date, full name, and phone number are required." });
-      return;
-    }
-    const guests = Math.max(1, Number(guestCount) || hall.capacityMin);
-    if (guests > hall.capacityMax) {
+    if (guestCount > hall.capacityMax) {
       res.status(400).json({
         error: `${hall.name} accommodates up to ${hall.capacityMax} guests.`,
       });
@@ -148,16 +226,15 @@ export function createApiApp(): express.Express {
     const slotCheck = isSlotUnavailable(db, hall.id, date, slot.id);
     if (slotCheck.unavailable) {
       res.status(409).json({
-        error: `Selected slot is unavailable: ${slotCheck.reason}`,
+        error: `Selected slot is currently unavailable (${slotCheck.reason}).`,
       });
       return;
     }
 
     const resolvedMenu: OrderedMenuEntry[] = [];
-    for (const entry of orderedMenu || []) {
+    for (const entry of orderedMenu) {
       const dish = db.menuItems.find((m) => m.id === entry.menuItemId);
       if (!dish || !dish.availableBanquet) continue;
-      const qty = Math.max(1, Number(entry.quantity) || guests);
       const variant = entry.variantLabel
         ? dish.variants?.find((v) => v.label === entry.variantLabel)
         : undefined;
@@ -169,9 +246,9 @@ export function createApiApp(): express.Express {
         name: dish.name,
         cuisine: dish.cuisine,
         category: dish.category,
-        variantLabel: entry.variantLabel,
+        variantLabel: variant?.label,
         unitPrice,
-        quantity: qty,
+        quantity: entry.quantity,
         image: dish.image,
       });
     }
@@ -184,8 +261,8 @@ export function createApiApp(): express.Express {
     const grandTotal = hallTotal + cateringTotal;
 
     const booking: BanquetBooking = {
-      id: `bk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      referenceCode: `N6-BNQ-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: `bk-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+      referenceCode: `N6-BNQ-${crypto.randomInt(1000, 9999)}`,
       hallId: hall.id,
       hallName: hall.name,
       packageId: pkg.id,
@@ -195,11 +272,11 @@ export function createApiApp(): express.Express {
       slotId: slot.id,
       slotLabel: slot.label,
       slotWindow: slot.window,
-      guestCount: guests,
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      customerEmail: (customerEmail || "").trim(),
-      notes: (notes || "").trim(),
+      guestCount,
+      customerName,
+      customerPhone,
+      customerEmail,
+      notes,
       orderedMenu: resolvedMenu,
       hallTotal,
       cateringTotal,
@@ -209,11 +286,22 @@ export function createApiApp(): express.Express {
     };
 
     const saved = addBanquetBooking(booking);
+    grantGuestReceiptAccess(req, res, { bookingId: saved.id });
     res.status(201).json(saved);
   });
 
   // Create Restaurant / Dine-In Table / WhatsApp Automated Order
-  app.post("/api/orders", async (req, res) => {
+  app.post("/api/orders", writeRateLimiter, async (req, res) => {
+    if (isBotHoneypotTriggered(req.body)) {
+      res.status(400).json({ error: "Invalid request." });
+      return;
+    }
+    const parsed = OrderSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || "Please check your order inputs." });
+      return;
+    }
+
     const db = readDb();
     const {
       serviceType,
@@ -226,23 +314,7 @@ export function createApiApp(): express.Express {
       customerEmail,
       notes,
       items,
-    } = req.body as {
-      serviceType: RestaurantOrder["serviceType"];
-      tableNumber?: string;
-      date: string;
-      slotWindow: string;
-      tableGuests?: number;
-      customerName: string;
-      customerPhone: string;
-      customerEmail?: string;
-      notes?: string;
-      items: { menuItemId: string; quantity: number; variantLabel?: string }[];
-    };
-
-    if (!customerName?.trim() || !customerPhone?.trim() || !date || !slotWindow) {
-      res.status(400).json({ error: "Name, phone, date, and timing slot are required." });
-      return;
-    }
+    } = parsed.data;
 
     if (serviceType === "Dine-In Table" && !tableNumber?.trim()) {
       res.status(400).json({ error: "Please select your dine-in table number." });
@@ -250,10 +322,9 @@ export function createApiApp(): express.Express {
     }
 
     const resolvedItems: OrderedMenuEntry[] = [];
-    for (const entry of items || []) {
+    for (const entry of items) {
       const dish = db.menuItems.find((m) => m.id === entry.menuItemId);
       if (!dish || !dish.availableRestaurant) continue;
-      const qty = Math.max(1, Number(entry.quantity) || 1);
       const baseVariantName = entry.variantLabel?.split(" · ")[0];
       const matchedVariant = baseVariantName
         ? dish.variants?.find(
@@ -269,7 +340,7 @@ export function createApiApp(): express.Express {
         category: dish.category,
         variantLabel: entry.variantLabel,
         unitPrice,
-        quantity: qty,
+        quantity: entry.quantity,
         image: dish.image,
       });
     }
@@ -285,17 +356,17 @@ export function createApiApp(): express.Express {
     );
 
     const baseOrder: Omit<RestaurantOrder, "whatsappMessage" | "whatsappUrl"> = {
-      id: `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      orderCode: `N6-KOT-${Math.floor(1000 + Math.random() * 9000)}`,
-      serviceType: serviceType || "Dine-In Table",
+      id: `ord-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+      orderCode: `N6-KOT-${crypto.randomInt(1000, 9999)}`,
+      serviceType,
       tableNumber: tableNumber?.trim(),
       date,
       slotWindow,
-      tableGuests: tableGuests ? Number(tableGuests) : undefined,
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      customerEmail: (customerEmail || "").trim(),
-      notes: (notes || "").trim(),
+      tableGuests,
+      customerName,
+      customerPhone,
+      customerEmail,
+      notes,
       items: resolvedItems,
       totalAmount,
       status: "Confirmed",
@@ -310,7 +381,7 @@ export function createApiApp(): express.Express {
 
     let whatsappAutoDispatched = false;
     const webhook = db.siteContent.whatsappWebhookUrl?.trim();
-    if (webhook && /^https?:\/\//i.test(webhook)) {
+    if (webhook && isSafePublicHttpsUrl(webhook)) {
       try {
         const hookRes = await fetch(webhook, {
           method: "POST",
@@ -337,79 +408,156 @@ export function createApiApp(): express.Express {
     };
 
     const saved = addRestaurantOrder(order);
+    grantGuestReceiptAccess(req, res, { orderId: saved.id });
     res.status(201).json(saved);
   });
 
-  // Admin auth verify
-  app.post("/api/admin/verify", (req, res) => {
-    const { passcode } = req.body as { passcode?: string };
-    if (passcode === ADMIN_PASSCODE) {
-      res.json({ ok: true });
+  // Admin session check
+  app.get("/api/admin/session", (req, res) => {
+    const session = getAuthenticatedAdmin(req);
+    if (!session) {
+      res.status(401).json({ authenticated: false });
       return;
     }
-    res.status(401).json({ ok: false, error: "Incorrect admin passcode." });
+    res.json({ authenticated: true, username: session.sub });
   });
 
-  // Admin dashboard data
+  // Proper Admin Login with Scrypt Hashing, Rate Limiting, Lockout & Honeypot
+  app.post("/api/admin/login", async (req, res) => {
+    if (isBotHoneypotTriggered(req.body)) {
+      res.status(400).json({ error: "Invalid request." });
+      return;
+    }
+    if (!isAdminAuthConfigured()) {
+      res.status(503).json({ error: "Admin authentication is not configured on the server." });
+      return;
+    }
+    const parsed = LoginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid username or password format." });
+      return;
+    }
+    const { username, password } = parsed.data;
+    const rate = checkLoginRateLimit(req, username);
+    if (!rate.allowed) {
+      res.setHeader("Retry-After", String(rate.retryAfterSec));
+      res.status(429).json({
+        error: "Too many failed sign-in attempts. Please try again later.",
+      });
+      return;
+    }
+
+    // Progressive delay against automated brute-force guessing
+    if (rate.failuresSoFar > 0) {
+      await new Promise((r) => setTimeout(r, Math.min(1500, rate.failuresSoFar * 300)));
+    }
+
+    if (!verifyAdminCredentials(username, password)) {
+      recordLoginFailure(req, username);
+      res.status(401).json({ error: "Invalid username or password." });
+      return;
+    }
+
+    clearLoginFailures(req, username);
+    issueAdminSessionCookie(req, res, username);
+    res.json({ ok: true, username });
+  });
+
+  app.post("/api/admin/logout", (req, res) => {
+    clearAdminSessionCookie(req, res);
+    res.json({ ok: true });
+  });
+
+  // Admin dashboard data (requires verified HttpOnly admin session cookie)
   app.get("/api/admin/overview", requireAdmin, (_req, res) => {
     const db = readDb();
-    res.json(db);
+    res.json({
+      ...db,
+      backups: listDailyBackups(),
+    });
   });
 
   // Admin create or update (rewrite) menu item
   app.post("/api/admin/menu", requireAdmin, (req, res) => {
-    const item = req.body as MenuItem;
-    if (!item?.name?.trim()) {
-      res.status(400).json({ error: "Dish name is required." });
+    const parsed = AdminMenuItemSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid menu item fields." });
       return;
     }
+    const data = parsed.data;
     const cleanItem: MenuItem = {
-      id: item.id || `dish-${Date.now()}`,
-      name: item.name.trim(),
-      cuisine: item.cuisine || "Artisanal Cafe & Tripura Heritage",
-      category: item.category || "Starters",
-      ingredients: (item.ingredients || "").trim(),
-      description: (item.description || "").trim(),
-      price: Math.max(0, Number(item.price) || 0),
-      banquetPricePerPlate: Math.max(0, Number(item.banquetPricePerPlate) || 0),
-      variants: item.variants,
-      sauceChoices: item.sauceChoices,
-      badge: item.badge?.trim() || undefined,
-      dietary: item.dietary || "Veg",
-      spicyLevel: item.spicyLevel || 0,
-      image: item.image || "/media/dish-sourdough-toast.png",
-      availableRestaurant: Boolean(item.availableRestaurant),
-      availableBanquet: Boolean(item.availableBanquet),
-      featured: Boolean(item.featured),
-      sortOrder: Number(item.sortOrder) || 999,
+      id: data.id || `dish-${Date.now()}`,
+      name: data.name,
+      cuisine: data.cuisine,
+      category: data.category,
+      ingredients: data.ingredients,
+      description: data.description,
+      price: data.price,
+      banquetPricePerPlate: data.banquetPricePerPlate,
+      variants: data.variants,
+      sauceChoices: data.sauceChoices,
+      badge: data.badge,
+      dietary: data.dietary,
+      spicyLevel: data.spicyLevel ?? 0,
+      image: data.image,
+      availableRestaurant: data.availableRestaurant,
+      availableBanquet: data.availableBanquet,
+      featured: data.featured,
+      sortOrder: data.sortOrder,
     };
     const menuItems = upsertMenuItem(cleanItem);
     res.json({ menuItems, item: cleanItem });
   });
 
   app.put("/api/admin/menu/:id", requireAdmin, (req, res) => {
-    const id = String(req.params.id);
-    const item = { ...req.body, id } as MenuItem;
+    const parsed = AdminMenuItemSchema.safeParse({ ...req.body, id: req.params.id });
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid menu item fields." });
+      return;
+    }
+    const item = { ...parsed.data, id: String(req.params.id) } as MenuItem;
     const menuItems = upsertMenuItem(item);
     res.json({ menuItems, item });
   });
 
   app.delete("/api/admin/menu/:id", requireAdmin, (req, res) => {
-    const menuItems = deleteMenuItem(String(req.params.id));
+    const id = String(req.params.id || "").trim();
+    if (!id || id.length > 100) {
+      res.status(400).json({ error: "Invalid menu item identifier." });
+      return;
+    }
+    const menuItems = deleteMenuItem(id);
     res.json({ menuItems });
   });
 
-  // Admin rewrite site content / narrative / WhatsApp webhook
+  // Admin rewrite site content / social links / HTTPS WhatsApp webhook
   app.put("/api/admin/content", requireAdmin, (req, res) => {
-    const siteContent = updateSiteContent(req.body);
+    const parsed = AdminSiteContentSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid configuration fields." });
+      return;
+    }
+    const current = readDb().siteContent;
+    const nextSocials = parsed.data.socialLinks
+      ? { ...(current.socialLinks || {}), ...parsed.data.socialLinks }
+      : current.socialLinks;
+    const siteContent = updateSiteContent({
+      ...parsed.data,
+      socialLinks: nextSocials,
+    });
     res.json({ siteContent });
   });
 
   // Admin update banquet booking status
   app.patch("/api/admin/banquet-bookings/:id", requireAdmin, (req, res) => {
-    const updated = updateBookingStatus(String(req.params.id), req.body.status);
+    const parsed = BookingStatusSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid booking status." });
+      return;
+    }
+    const updated = updateBookingStatus(String(req.params.id), parsed.data.status);
     if (!updated) {
-      res.status(404).json({ error: "Booking not found" });
+      res.status(404).json({ error: "Booking not found." });
       return;
     }
     res.json(updated);
@@ -417,9 +565,14 @@ export function createApiApp(): express.Express {
 
   // Admin update restaurant order status
   app.patch("/api/admin/orders/:id", requireAdmin, (req, res) => {
-    const updated = updateOrderStatus(String(req.params.id), req.body.status);
+    const parsed = OrderStatusSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid order status." });
+      return;
+    }
+    const updated = updateOrderStatus(String(req.params.id), parsed.data.status);
     if (!updated) {
-      res.status(404).json({ error: "Order not found" });
+      res.status(404).json({ error: "Order not found." });
       return;
     }
     res.json(updated);
@@ -427,30 +580,72 @@ export function createApiApp(): express.Express {
 
   // Admin toggle slot block
   app.post("/api/admin/slots/toggle-block", requireAdmin, (req, res) => {
-    const { hallId, date, slotId, reason } = req.body as {
-      hallId: string;
-      date: string;
-      slotId: string;
-      reason?: string;
-    };
-    if (!hallId || !date || !slotId) {
-      res.status(400).json({ error: "hallId, date, and slotId are required." });
+    const parsed = ToggleSlotSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Valid hallId, YYYY-MM-DD date, and slotId are required." });
       return;
     }
-    const blockedSlots = toggleBlockedSlot({
-      hallId,
-      date,
-      slotId,
-      reason: reason || "Reserved by Venue Management",
-    });
+    const blockedSlots = toggleBlockedSlot(parsed.data);
     res.json({ blockedSlots });
   });
 
-  // Admin reset seed database
-  app.post("/api/admin/reset", requireAdmin, (_req, res) => {
-    const db = resetDbToSeed();
-    res.json(db);
+  // Admin trigger manual backup & list backups
+  app.post("/api/admin/backups/run", requireAdmin, (_req, res) => {
+    const backup = createDailyBackup(true);
+    res.json({ backup, backups: listDailyBackups() });
   });
+
+  // Admin download verified snapshot directly
+  app.get("/api/admin/backups/download", requireAdmin, (_req, res) => {
+    const snapshot = buildSignedSnapshot(readDb());
+    const fname = `north6-backup-${snapshot.backupDate}.json`;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${fname}"`);
+    res.send(JSON.stringify(snapshot, null, 2));
+  });
+
+  // Admin reset seed database (automatically snapshots before reset)
+  app.post("/api/admin/reset", requireAdmin, (_req, res) => {
+    createDailyBackup(true);
+    const db = resetDbToSeed();
+    res.json({ ...db, backups: listDailyBackups() });
+  });
+
+  // Daily Vercel Cron Backup endpoint protected by CRON_SECRET
+  app.all("/api/cron/daily-backup", (req, res) => {
+    if (!timingSafeBearerMatch(req.header("authorization"), process.env.CRON_SECRET)) {
+      res.status(401).json({ error: "Unauthorized." });
+      return;
+    }
+    const backup = createDailyBackup(false);
+    res.json({ ok: true, backup });
+  });
+
+  // Sanitized API 404 for unknown endpoints
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "Endpoint not found." });
+  });
+
+  // Global Express Error Handler — NEVER expose stack traces, paths, or internal errors to users
+  app.use(
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction
+    ) => {
+      const isSyntax =
+        err instanceof SyntaxError &&
+        "status" in err &&
+        (err as { status?: unknown }).status === 400;
+      if (isSyntax) {
+        res.status(400).json({ error: "Invalid request payload." });
+        return;
+      }
+      console.error("[NORTH6 Error]", err instanceof Error ? err.message : "Unknown error");
+      res.status(500).json({ error: "An unexpected error occurred. Please try again." });
+    }
+  );
 
   return app;
 }

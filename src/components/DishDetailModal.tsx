@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { CalendarCheck2, Flame, MessageCircle, Plus, X } from "lucide-react";
 import type { MenuItem } from "../../shared/types";
 import { formatINR } from "../lib/api";
-import { DietaryPill } from "./MenuSection";
+import { DietaryPill } from "../lib/menuHelpers";
 
 interface DishDetailModalProps {
   dish: MenuItem | null;

@@ -5,7 +5,7 @@ import { fetchBootstrap, formatINR, type BootstrapPayload } from "./lib/api";
 import { WaterGlassFilterDefs } from "./components/WaterGlassTiltPanel";
 import { Navbar, type ActiveView } from "./components/Navbar";
 import { HeroSection } from "./components/HeroSection";
-import { makeCartKey, type CartSelection } from "./components/MenuSection";
+import { makeCartKey, type CartSelection } from "./lib/menuHelpers";
 import { MenuPage } from "./components/MenuPage";
 import { LegacyAndBanquetShowcase } from "./components/LegacyAndBanquetShowcase";
 import { BanquetBookingEngine } from "./components/BanquetBookingEngine";

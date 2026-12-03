@@ -3,15 +3,14 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Clock,
-  Instagram,
   Mail,
   MapPin,
   MessageCircle,
   Phone,
   Send,
-  Youtube,
 } from "lucide-react";
 import type { SiteContent } from "../../shared/types";
+import { submitContactInquiry } from "../lib/api";
 import { North6Logo } from "./North6Logo";
 import {
   BotanicalSprigSVG,
@@ -25,6 +24,20 @@ interface ContactAndFooterProps {
   onOpenMenu?: () => void;
   onOpenAdmin: () => void;
 }
+
+const InstagramGlyph: React.FC<{ className?: string }> = ({ className = "h-5 w-5" }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+  </svg>
+);
+
+const YouTubeGlyph: React.FC<{ className?: string }> = ({ className = "h-5 w-5" }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+    <path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19.1c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.43zM9.75 15.02V8.48l5.75 3.27-5.75 3.27z" />
+  </svg>
+);
 
 const FacebookGlyph: React.FC<{ className?: string }> = ({ className = "h-5 w-5" }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -51,6 +64,31 @@ export const ContactAndFooter: React.FC<ContactAndFooterProps> = ({
   onOpenAdmin,
 }) => {
   const [sent, setSent] = useState(false);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [message, setMessage] = useState("");
+  const [honeypot, setHoneypot] = useState("");
+  const [contactError, setContactError] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const handleContactSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setContactError("");
+    setSending(true);
+    try {
+      await submitContactInquiry({ name, phone, message, _hp: honeypot });
+      setSent(true);
+      setName("");
+      setPhone("");
+      setMessage("");
+    } catch (err) {
+      setContactError(
+        err instanceof Error ? err.message : "Could not submit your inquiry. Please check your details."
+      );
+    } finally {
+      setSending(false);
+    }
+  };
 
   const waDigits = (siteContent.whatsappNumber || "918777845949").replace(/\D/g, "");
   const socials = [
@@ -59,7 +97,7 @@ export const ContactAndFooter: React.FC<ContactAndFooterProps> = ({
       label: "Instagram",
       sub: "NORTH 6 · north6.in",
       href: siteContent.socialLinks?.instagram || "https://www.instagram.com/",
-      icon: <Instagram className="h-5 w-5" />,
+      icon: <InstagramGlyph />,
     },
     {
       key: "facebook",
@@ -73,7 +111,7 @@ export const ContactAndFooter: React.FC<ContactAndFooterProps> = ({
       label: "YouTube",
       sub: "NORTH 6 · north6.in",
       href: siteContent.socialLinks?.youtube || "https://www.youtube.com/",
-      icon: <Youtube className="h-5 w-5" />,
+      icon: <YouTubeGlyph />,
     },
     {
       key: "twitter",
@@ -145,17 +183,25 @@ export const ContactAndFooter: React.FC<ContactAndFooterProps> = ({
                     </p>
                   </div>
                 ) : (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      setSent(true);
-                    }}
-                    className="mt-5 space-y-3.5"
-                  >
+                  <form onSubmit={handleContactSubmit} className="mt-5 space-y-3.5">
+                    <input
+                      type="text"
+                      name="_hp"
+                      value={honeypot}
+                      onChange={(e) => setHoneypot(e.target.value)}
+                      tabIndex={-1}
+                      autoComplete="off"
+                      aria-hidden="true"
+                      className="hidden"
+                    />
                     <div className="grid gap-3 sm:grid-cols-2">
                       <input
                         type="text"
                         required
+                        minLength={2}
+                        maxLength={80}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
                         placeholder="Full name"
                         aria-label="Full name"
                         className="min-h-[44px] w-full rounded-xl border border-[#1B3022]/20 bg-[#F8F4EA]/50 px-4 py-3 text-sm text-[#1B3022] placeholder:text-[#1B3022]/45 focus:border-[#13808E] focus:outline-none"
@@ -163,6 +209,11 @@ export const ContactAndFooter: React.FC<ContactAndFooterProps> = ({
                       <input
                         type="tel"
                         required
+                        minLength={8}
+                        maxLength={18}
+                        pattern="^\+?[0-9\s()-]{8,18}$"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
                         placeholder="Phone number"
                         aria-label="Phone number"
                         className="min-h-[44px] w-full rounded-xl border border-[#1B3022]/20 bg-[#F8F4EA]/50 px-4 py-3 text-sm text-[#1B3022] placeholder:text-[#1B3022]/45 focus:border-[#13808E] focus:outline-none"
@@ -171,13 +222,22 @@ export const ContactAndFooter: React.FC<ContactAndFooterProps> = ({
                     <textarea
                       rows={3}
                       required
+                      minLength={5}
+                      maxLength={1200}
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
                       placeholder="Your dining or banquet inquiry..."
                       aria-label="Message"
                       className="w-full rounded-xl border border-[#1B3022]/20 bg-[#F8F4EA]/50 px-4 py-3 text-sm text-[#1B3022] placeholder:text-[#1B3022]/45 focus:border-[#13808E] focus:outline-none"
                     />
-                    <button type="submit" className="c-btn w-full rounded-full">
+                    {contactError && (
+                      <p role="alert" className="text-xs font-semibold text-[#8F5E00]">
+                        {contactError}
+                      </p>
+                    )}
+                    <button type="submit" disabled={sending} className="c-btn w-full rounded-full disabled:opacity-60">
                       <Send className="h-4 w-4" />
-                      Send Message
+                      {sending ? "Sending..." : "Send Message"}
                     </button>
                   </form>
                 )}

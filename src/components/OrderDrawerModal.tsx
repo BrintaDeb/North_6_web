@@ -11,8 +11,8 @@ import {
   X,
 } from "lucide-react";
 import type { RestaurantOrder, TimeSlotDefinition } from "../../shared/types";
-import { createRestaurantOrder, formatINR } from "../lib/api";
-import type { CartSelection } from "./MenuSection";
+import { createRestaurantOrder, fetchMyReservations, formatINR } from "../lib/api";
+import type { CartSelection } from "../lib/menuHelpers";
 import { North6Logo } from "./North6Logo";
 
 interface OrderDrawerModalProps {
@@ -69,7 +69,17 @@ export const OrderDrawerModal: React.FC<OrderDrawerModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [honeypot, setHoneypot] = useState("");
+  const [myPastOrders, setMyPastOrders] = useState<RestaurantOrder[]>([]);
   const [confirmedOrder, setConfirmedOrder] = useState<RestaurantOrder | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      fetchMyReservations()
+        .then((res) => setMyPastOrders(res.orders || []))
+        .catch(() => {});
+    }
+  }, [open, confirmedOrder]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -128,6 +138,7 @@ export const OrderDrawerModal: React.FC<OrderDrawerModalProps> = ({
         customerPhone,
         customerEmail,
         notes,
+        _hp: honeypot,
         items: cartList.map((entry) => ({
           menuItemId: entry.item.id,
           quantity: entry.qty,
@@ -494,9 +505,20 @@ export const OrderDrawerModal: React.FC<OrderDrawerModalProps> = ({
                   >
                     Kitchen / Spice Instructions
                   </label>
+                  <input
+                    type="text"
+                    name="_hp"
+                    value={honeypot}
+                    onChange={(e) => setHoneypot(e.target.value)}
+                    tabIndex={-1}
+                    autoComplete="off"
+                    aria-hidden="true"
+                    className="hidden"
+                  />
                   <textarea
                     id="order-notes"
                     rows={2}
+                    maxLength={400}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Extra butter naan, medium spicy, serve starters first..."
@@ -523,7 +545,7 @@ export const OrderDrawerModal: React.FC<OrderDrawerModalProps> = ({
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1B3022]/10 pt-4">
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#1B3022]/10 pt-4">
                   <div>
                     <div className="text-xs uppercase tracking-wider text-[#1B3022]/60">
                       Order Total
@@ -545,6 +567,30 @@ export const OrderDrawerModal: React.FC<OrderDrawerModalProps> = ({
                   </button>
                 </div>
               </>
+            )}
+
+            {myPastOrders.length > 0 && (
+              <div className="mt-6 border-t border-[#1B3022]/15 pt-4">
+                <div className="font-clean mb-2 text-[11px] font-bold uppercase tracking-wider text-[#13808E]">
+                  Your Session Kitchen Tickets ({myPastOrders.length})
+                </div>
+                <div className="space-y-2">
+                  {myPastOrders.slice(0, 4).map((ord) => (
+                    <div
+                      key={ord.id}
+                      className="flex items-center justify-between rounded-xl border border-[#1B3022]/10 bg-white px-3.5 py-2 text-xs"
+                    >
+                      <div>
+                        <span className="font-bold text-[#1B3022]">{ord.orderCode}</span>
+                        <span className="ml-2 text-[#13808E]">{ord.status}</span>
+                      </div>
+                      <span className="font-clean tabular-nums font-bold">
+                        {formatINR(ord.totalAmount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
           </form>
         )}

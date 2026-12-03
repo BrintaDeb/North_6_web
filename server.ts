@@ -1,10 +1,18 @@
+try {
+  process.loadEnvFile?.();
+} catch {
+  // .env optional if environment variables are set externally
+}
+
 import express from "express";
 import path from "node:path";
 import { createServer as createViteServer } from "vite";
 import { createApiApp } from "./server/app.js";
+import { startDailyBackupScheduler } from "./server/backup.js";
 
 async function startServer() {
   const app = createApiApp();
+  startDailyBackupScheduler();
 
   const isProd = process.env.NODE_ENV === "production";
   if (!isProd) {
@@ -27,7 +35,7 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error("Failed to start server:", err);
+startServer().catch(() => {
+  console.error("Failed to initialize NORTH 6 server.");
   process.exit(1);
 });

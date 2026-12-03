@@ -15,7 +15,7 @@ import {
   DietaryPill,
   makeCartKey,
   type CartSelection,
-} from "./MenuSection";
+} from "../lib/menuHelpers";
 import { CuisineEmblemSVG } from "./BotanicalOrnaments";
 
 interface MenuPageProps {

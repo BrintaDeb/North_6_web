@@ -165,6 +165,21 @@ export interface SiteContent {
   };
 }
 
+export interface ContactInquiry {
+  id: string;
+  name: string;
+  phone: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface BackupMetadata {
+  filename: string;
+  createdAt: string;
+  checksumSha256: string;
+  sizeBytes: number;
+}
+
 export interface North6Database {
   schemaVersion: number;
   siteContent: SiteContent;
@@ -176,4 +191,5 @@ export interface North6Database {
   banquetBookings: BanquetBooking[];
   restaurantOrders: RestaurantOrder[];
   blockedSlots: BlockedSlot[];
+  contactInquiries?: ContactInquiry[];
 }

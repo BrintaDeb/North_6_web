@@ -16,6 +16,10 @@ const LOCAL_DB_PATH = path.join(LOCAL_DATA_DIR, "north6-db.json");
 const DATA_DIR = IS_VERCEL ? path.join("/tmp", "north6-data") : LOCAL_DATA_DIR;
 const DB_PATH = path.join(DATA_DIR, "north6-db.json");
 
+export function getBackupDirectory(): string {
+  return path.join(DATA_DIR, "backups");
+}
+
 function readInitialDiskOrSeed(): North6Database {
   const sourcePath = fs.existsSync(DB_PATH)
     ? DB_PATH
@@ -30,9 +34,19 @@ function readInitialDiskOrSeed(): North6Database {
 function safeWriteDbFile(payload: North6Database): void {
   try {
     if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
     }
-    fs.writeFileSync(DB_PATH, JSON.stringify(payload, null, 2), "utf-8");
+    const tmpPath = `${DB_PATH}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), {
+      encoding: "utf-8",
+      mode: 0o600,
+    });
+    fs.renameSync(tmpPath, DB_PATH);
+    try {
+      fs.chmodSync(DB_PATH, 0o600);
+    } catch {
+      // Ignore NTFS mode limitations
+    }
   } catch {
     // Keep dbCache valid in memory if ephemeral FS rejects write
   }
@@ -109,13 +123,31 @@ export function isSlotUnavailable(
 
   for (const b of activeBookings) {
     if (b.slotId === slotId) {
-      return { unavailable: true, reason: `Reserved for ${b.eventType}` };
+      return { unavailable: true, reason: "Slot Reserved" };
     }
     if (b.slotId === "slot-fullday" || slotId === "slot-fullday") {
-      return { unavailable: true, reason: `Conflicts with ${b.slotLabel} reservation` };
+      return { unavailable: true, reason: "Unavailable (full-day reservation)" };
     }
   }
   return { unavailable: false };
+}
+
+export function getPublicSiteContent(db: North6Database): SiteContent {
+  const { whatsappWebhookUrl: _hiddenWebhook, ...publicFields } = db.siteContent;
+  return publicFields;
+}
+
+export function addContactInquiry(inquiry: {
+  id: string;
+  name: string;
+  phone: string;
+  message: string;
+  createdAt: string;
+}) {
+  const db = readDb();
+  const prev = db.contactInquiries || [];
+  writeDb({ ...db, contactInquiries: [inquiry, ...prev].slice(0, 200) });
+  return inquiry;
 }
 
 export function upsertMenuItem(item: MenuItem): MenuItem[] {

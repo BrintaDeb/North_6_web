@@ -25,7 +25,7 @@ import {
 } from "../lib/api";
 import { WaterGlassTiltPanel } from "./WaterGlassTiltPanel";
 import { North6Logo } from "./North6Logo";
-import { CUISINES_ORDER, DietaryPill } from "./MenuSection";
+import { CUISINES_ORDER, DietaryPill } from "../lib/menuHelpers";
 
 interface BanquetBookingEngineProps {
   halls: BanquetHall[];
@@ -67,6 +67,7 @@ export const BanquetBookingEngine: React.FC<BanquetBookingEngineProps> = ({
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [notes, setNotes] = useState("");
+  const [honeypot, setHoneypot] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -236,6 +237,7 @@ export const BanquetBookingEngine: React.FC<BanquetBookingEngineProps> = ({
         customerPhone,
         customerEmail,
         notes,
+        _hp: honeypot,
         orderedMenu: selectedDishesList.map(({ dish, qty }) => ({
           menuItemId: dish.id,
           quantity: qty,
@@ -785,9 +787,20 @@ export const BanquetBookingEngine: React.FC<BanquetBookingEngineProps> = ({
                   >
                     Stage Decor, AV &amp; Custom Culinary Notes
                   </label>
+                  <input
+                    type="text"
+                    name="_hp"
+                    value={honeypot}
+                    onChange={(e) => setHoneypot(e.target.value)}
+                    tabIndex={-1}
+                    autoComplete="off"
+                    aria-hidden="true"
+                    className="hidden"
+                  />
                   <textarea
                     id="bnq-notes"
                     rows={2}
+                    maxLength={500}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Floral theme, live tandoor counter, projector setup..."

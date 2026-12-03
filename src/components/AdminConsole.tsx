@@ -1,12 +1,15 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Ban,
   CalendarClock,
   Check,
+  DatabaseBackup,
+  Download,
   Edit3,
   ExternalLink,
   FileText,
   KeyRound,
+  LogOut,
   MessageCircle,
   Plus,
   RotateCcw,
@@ -16,31 +19,35 @@ import {
   ShoppingBag,
   Sparkles,
   Trash2,
+  User,
   UtensilsCrossed,
 } from "lucide-react";
 import type {
   BanquetBooking,
   CuisineName,
   MenuItem,
-  North6Database,
   RestaurantOrder,
   SiteContent,
 } from "../../shared/types";
 import {
+  type AdminOverviewPayload,
+  checkAdminSession,
   deleteAdminMenuItem,
   fetchAdminOverview,
   formatINR,
+  loginAdmin,
+  logoutAdmin,
   resetAdminDatabase,
+  runAdminBackup,
   saveAdminMenuItem,
   toggleAdminBlockedSlot,
   updateAdminBookingStatus,
   updateAdminOrderStatus,
   updateAdminSiteContent,
-  verifyAdminPasscode,
 } from "../lib/api";
 import { WaterGlassTiltPanel } from "./WaterGlassTiltPanel";
 import { North6Logo } from "./North6Logo";
-import { CUISINES_ORDER } from "./MenuSection";
+import { CUISINES_ORDER } from "../lib/menuHelpers";
 
 interface AdminConsoleProps {
   onDataMutated: () => Promise<void>;
@@ -62,16 +69,21 @@ const MEDIA_LIBRARY = [
   { label: "Royal Wedding Feast", url: "/media/banquet-royal-wedding.webp" },
 ];
 
-type AdminTab = "menu" | "banquets" | "orders" | "copy";
+type AdminTab = "menu" | "banquets" | "orders" | "copy" | "backups";
 
 export const AdminConsole: React.FC<AdminConsoleProps> = ({
   onDataMutated,
   onExit,
 }) => {
-  const [passcode, setPasscode] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [honeypot, setHoneypot] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
+  const [adminUser, setAdminUser] = useState("");
   const [authError, setAuthError] = useState("");
-  const [db, setDb] = useState<North6Database | null>(null);
+  const [db, setDb] = useState<AdminOverviewPayload | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTab>("menu");
   const [toast, setToast] = useState<string>("");
 
@@ -97,25 +109,71 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     setTimeout(() => setToast(""), 3500);
   };
 
-  const loginWithCode = async (code: string) => {
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const s = await checkAdminSession();
+        if (!active) return;
+        if (s.authenticated) {
+          const overview = await fetchAdminOverview();
+          if (!active) return;
+          setAuthenticated(true);
+          setAdminUser(s.username || "Admin");
+          setDb(overview);
+          setCopyDraft(overview.siteContent);
+        }
+      } catch {
+        // Keep unauthenticated sign-in gate
+      } finally {
+        if (active) setCheckingSession(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setAuthError("");
-    const ok = await verifyAdminPasscode(code);
-    if (!ok) {
-      setAuthError("Invalid passcode. Use north6admin for demo access.");
-      return;
+    setSigningIn(true);
+    try {
+      const res = await loginAdmin({ username, password, _hp: honeypot });
+      if (!res.ok) {
+        setAuthError(res.error || "Invalid credentials.");
+        return;
+      }
+      const overview = await fetchAdminOverview();
+      setPassword("");
+      setAuthenticated(true);
+      setAdminUser(res.username || username);
+      setDb(overview);
+      setCopyDraft(overview.siteContent);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Could not sign in.");
+    } finally {
+      setSigningIn(false);
     }
-    const overview = await fetchAdminOverview(code);
-    setPasscode(code);
-    setAuthenticated(true);
-    setDb(overview);
-    setCopyDraft(overview.siteContent);
+  };
+
+  const handleLogout = async () => {
+    await logoutAdmin();
+    setAuthenticated(false);
+    setDb(null);
+    setPassword("");
   };
 
   const refreshAdmin = async () => {
-    const overview = await fetchAdminOverview(passcode);
-    setDb(overview);
-    setCopyDraft(overview.siteContent);
-    await onDataMutated();
+    try {
+      const overview = await fetchAdminOverview();
+      setDb(overview);
+      setCopyDraft(overview.siteContent);
+      await onDataMutated();
+    } catch {
+      setAuthenticated(false);
+      setAuthError("Your session expired. Please sign in again.");
+    }
   };
 
   const filteredMenu = useMemo(() => {
@@ -160,10 +218,12 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     if (!editingDish) return;
     setSavingDish(true);
     try {
-      await saveAdminMenuItem(passcode, editingDish);
+      await saveAdminMenuItem(editingDish);
       await refreshAdmin();
       setEditingDish(null);
       showToast(`Saved "${editingDish.name}" to live menu!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not save dish.");
     } finally {
       setSavingDish(false);
     }
@@ -180,26 +240,26 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
 
   const handleDeleteDish = async (dish: MenuItem) => {
     if (!window.confirm(`Remove "${dish.name}" from the menu?`)) return;
-    await deleteAdminMenuItem(passcode, dish.id);
+    await deleteAdminMenuItem(dish.id);
     await refreshAdmin();
     showToast(`Deleted "${dish.name}".`);
   };
 
   const handleBookingStatus = async (id: string, status: BanquetBooking["status"]) => {
-    await updateAdminBookingStatus(passcode, id, status);
+    await updateAdminBookingStatus(id, status);
     await refreshAdmin();
     showToast(`Updated banquet booking status to ${status}.`);
   };
 
   const handleOrderStatus = async (id: string, status: RestaurantOrder["status"]) => {
-    await updateAdminOrderStatus(passcode, id, status);
+    await updateAdminOrderStatus(id, status);
     await refreshAdmin();
     showToast(`Updated kitchen order status to ${status}.`);
   };
 
   const handleToggleSlotBlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    await toggleAdminBlockedSlot(passcode, {
+    await toggleAdminBlockedSlot({
       hallId: blockHallId,
       date: blockDate,
       slotId: blockSlotId,
@@ -212,19 +272,29 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const handleSaveSiteCopy = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!copyDraft) return;
-    await updateAdminSiteContent(passcode, copyDraft);
-    await refreshAdmin();
-    showToast("Website copy & WhatsApp automation settings saved live!");
+    try {
+      await updateAdminSiteContent(copyDraft);
+      await refreshAdmin();
+      showToast("Website copy, social URLs & WhatsApp settings saved live!");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not update configuration.");
+    }
+  };
+
+  const handleRunBackup = async () => {
+    const res = await runAdminBackup();
+    setDb((prev) => (prev ? { ...prev, backups: res.backups } : prev));
+    showToast(`Created SHA-256 verified backup: ${res.backup.filename}`);
   };
 
   const handleResetSeed = async () => {
     if (!window.confirm("Restore default NORTH 6 multi-cuisine menu, bookings, and content?"))
       return;
-    const reset = await resetAdminDatabase(passcode);
+    const reset = await resetAdminDatabase();
     setDb(reset);
     setCopyDraft(reset.siteContent);
     await onDataMutated();
-    showToast("Restored full default NORTH 6 dataset.");
+    showToast("Created snapshot & restored full default NORTH 6 dataset.");
   };
 
   const guestWhatsAppLink = (ord: RestaurantOrder) => {
@@ -236,15 +306,28 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`;
   };
 
+  if (checkingSession) {
+    return (
+      <section className="flex min-h-screen items-center justify-center bg-[#1B3022] text-[#F8F4EA]">
+        <div className="flex flex-col items-center gap-3">
+          <North6Logo variant="gold" size="lg" showWordmark={false} />
+          <span className="font-clean text-xs uppercase tracking-[0.22em] text-[#C5A059]">
+            Verifying Secure Session...
+          </span>
+        </div>
+      </section>
+    );
+  }
+
   if (!authenticated) {
     return (
-      <section className="min-h-screen bg-[#112016] pt-32 pb-20 text-[#F9F7F2]">
+      <section className="min-h-screen bg-[#112016] pt-24 pb-20 text-[#F9F7F2] sm:pt-32">
         <div className="mx-auto max-w-md px-4">
           <WaterGlassTiltPanel
             variant="dark"
             maxTilt={6}
             rippleIntensity="medium"
-            innerClassName="p-8"
+            innerClassName="p-6 sm:p-8"
           >
             <div className="flex flex-col items-center text-center">
               <North6Logo variant="gold" size="lg" showWordmark={false} />
@@ -252,38 +335,70 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                 <ShieldCheck className="h-4 w-4" />
                 NORTH 6 Management Console
               </span>
-              <h1 className="mt-2 font-serif-display text-3xl font-semibold text-white">
-                Admin Access
+              <h1 className="mt-2 font-royal text-3xl font-semibold text-white">
+                Protected Sign In
               </h1>
-              <p className="mt-2 text-sm text-[#E9E5DF]/75">
-                Sign in to rewrite cuisine menus, manage banquet slots, and monitor Dine-In WhatsApp Kitchen Tickets.
+              <p className="mt-2 text-xs text-[#E9E5DF]/75 sm:text-sm">
+                Authorized personnel only. Protected by hashed credentials, HttpOnly sessions &amp; brute-force lockout.
               </p>
             </div>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                loginWithCode(passcode);
-              }}
-              className="mt-6 space-y-4"
-            >
+            <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
+              <input
+                type="text"
+                name="_hp"
+                value={honeypot}
+                onChange={(e) => setHoneypot(e.target.value)}
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                className="hidden"
+              />
+
               <div>
                 <label
-                  htmlFor="admin-passcode"
+                  htmlFor="admin-username"
                   className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#C5A059]"
                 >
-                  Passcode
+                  Username
+                </label>
+                <div className="relative">
+                  <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#C5A059]" />
+                  <input
+                    id="admin-username"
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={64}
+                    autoComplete="username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Admin username"
+                    className="min-h-[44px] w-full rounded-xl border border-white/20 bg-white/10 py-3 pr-4 pl-10 text-sm text-white placeholder:text-white/40 focus:border-[#C5A059] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-password"
+                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#C5A059]"
+                >
+                  Password
                 </label>
                 <div className="relative">
                   <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#C5A059]" />
                   <input
-                    id="admin-passcode"
+                    id="admin-password"
                     type="password"
                     required
-                    value={passcode}
-                    onChange={(e) => setPasscode(e.target.value)}
-                    placeholder="Enter admin passcode"
-                    className="w-full rounded-xl border border-white/20 bg-white/10 py-3 pr-4 pl-10 text-sm text-white placeholder:text-white/40 focus:border-[#C5A059] focus:outline-none"
+                    minLength={8}
+                    maxLength={128}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="min-h-[44px] w-full rounded-xl border border-white/20 bg-white/10 py-3 pr-4 pl-10 text-sm text-white placeholder:text-white/40 focus:border-[#C5A059] focus:outline-none"
                   />
                 </div>
               </div>
@@ -296,17 +411,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
 
               <button
                 type="submit"
-                className="w-full rounded-xl bg-[#C5A059] py-3.5 text-xs font-bold uppercase tracking-[0.16em] text-[#112016] shadow-lg hover:bg-[#d7b570]"
+                disabled={signingIn}
+                className="min-h-[46px] w-full rounded-xl bg-[#C5A059] py-3.5 text-xs font-bold uppercase tracking-[0.16em] text-[#112016] shadow-lg transition-colors hover:bg-[#d7b570] disabled:opacity-60"
               >
-                Unlock Admin Console
-              </button>
-
-              <button
-                type="button"
-                onClick={() => loginWithCode("north6admin")}
-                className="w-full rounded-xl border border-white/20 bg-white/5 py-2.5 text-xs font-semibold text-[#E9E5DF] hover:bg-white/15"
-              >
-                Quick Demo Sign-In (Passcode: north6admin)
+                {signingIn ? "Authenticating..." : "Sign In Securely"}
               </button>
             </form>
           </WaterGlassTiltPanel>
@@ -316,13 +424,13 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   }
 
   return (
-    <section className="min-h-screen bg-[#F9F7F2] pt-28 pb-20 text-[#1B3022]">
+    <section className="min-h-screen bg-[#F9F7F2] pt-20 pb-20 text-[#1B3022] sm:pt-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-8 flex flex-col justify-between gap-4 rounded-3xl bg-[#1B3022] p-6 text-[#F9F7F2] shadow-xl sm:flex-row sm:items-center">
           <div>
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.22em] text-[#C5A059]">
               <ShieldCheck className="h-4 w-4" />
-              Live Operations, Menu CMS &amp; WhatsApp Kitchen Desk
+              Signed in as {adminUser} · Secure Session
             </span>
             <h1 className="mt-1 font-serif-display text-3xl font-semibold text-white">
               NORTH 6 Admin Console
@@ -337,6 +445,14 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset Default Data
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#C5A059]/45 bg-[#122117] px-3.5 py-2 text-xs font-semibold text-[#C5A059] hover:bg-white/10"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign Out
             </button>
             <button
               type="button"
@@ -404,7 +520,8 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
             { id: "menu" as const, label: "Menu Editor & Rewrite", icon: UtensilsCrossed },
             { id: "banquets" as const, label: "Banquet Bookings & Slots", icon: CalendarClock },
             { id: "orders" as const, label: "Dine-In WhatsApp & KOT", icon: ShoppingBag },
-            { id: "copy" as const, label: "Copy & WhatsApp Automation", icon: FileText },
+            { id: "copy" as const, label: "Copy, Socials & WhatsApp", icon: FileText },
+            { id: "backups" as const, label: "Daily Backups", icon: DatabaseBackup },
           ].map((tab) => {
             const Icon = tab.icon;
             return (
@@ -1126,6 +1243,65 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
               Save Brand Copy &amp; WhatsApp Settings
             </button>
           </form>
+        )}
+
+        {/* TAB 5: DAILY BACKUPS & SNAPSHOT INTEGRITY */}
+        {activeTab === "backups" && db && (
+          <div className="water-glass-light space-y-6 rounded-3xl p-6 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-serif-display text-2xl font-semibold text-[#1B3022]">
+                  Automated Daily Database Backups
+                </h2>
+                <p className="text-sm text-[#1B3022]/75">
+                  Daily SHA-256 verified JSON snapshots retained automatically (14-day rolling schedule + daily Vercel Cron).
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleRunBackup}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#13808E] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#106c78]"
+                >
+                  <DatabaseBackup className="h-4 w-4" />
+                  Run Backup Now
+                </button>
+                <a
+                  href="/api/admin/backups/download"
+                  className="inline-flex items-center gap-2 rounded-xl border border-[#1B3022] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#1B3022] hover:bg-[#1B3022] hover:text-[#F8F4EA]"
+                >
+                  <Download className="h-4 w-4" />
+                  Download Snapshot
+                </a>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              {(!db.backups || db.backups.length === 0) ? (
+                <div className="rounded-2xl border border-dashed border-[#1B3022]/25 bg-white p-6 text-center text-sm text-[#1B3022]/70">
+                  No snapshots written in this runtime container yet. Click &ldquo;Run Backup Now&rdquo; to create an instant verified snapshot.
+                </div>
+              ) : (
+                db.backups.map((b) => (
+                  <div
+                    key={b.filename}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1B3022]/12 bg-white px-4 py-3 text-xs"
+                  >
+                    <div>
+                      <div className="font-bold text-[#1B3022]">{b.filename}</div>
+                      <div className="font-mono text-[11px] text-[#13808E]">
+                        SHA-256: {b.checksumSha256.slice(0, 24)}...
+                      </div>
+                    </div>
+                    <div className="text-right text-[#1B3022]/75">
+                      <div>{new Date(b.createdAt).toLocaleString()}</div>
+                      <div className="font-semibold">{Math.round(b.sizeBytes / 1024)} KB</div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         )}
       </div>
     </section>

@@ -1,4 +1,5 @@
 import type {
+  BackupMetadata,
   BanquetBooking,
   BanquetHall,
   BanquetPackage,
@@ -23,9 +24,27 @@ export interface SlotAvailability extends TimeSlotDefinition {
   reason: string | null;
 }
 
+export interface AdminOverviewPayload extends North6Database {
+  backups?: BackupMetadata[];
+}
+
+const ADMIN_MUTATION_HEADERS = {
+  "Content-Type": "application/json",
+  "X-Requested-With": "fetch",
+};
+
+async function readSafeError(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = (await res.json()) as { error?: string };
+    return typeof data.error === "string" && data.error.length > 0 ? data.error : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export async function fetchBootstrap(): Promise<BootstrapPayload> {
   const res = await fetch("/api/bootstrap");
-  if (!res.ok) throw new Error("Failed to load NORTH 6 data");
+  if (!res.ok) throw new Error("Unable to load menu and venue data right now.");
   return res.json();
 }
 
@@ -36,7 +55,33 @@ export async function fetchSlotAvailability(
   const res = await fetch(
     `/api/slots/availability?hallId=${encodeURIComponent(hallId)}&date=${encodeURIComponent(date)}`
   );
-  if (!res.ok) throw new Error("Failed to check slot availability");
+  if (!res.ok) throw new Error(await readSafeError(res, "Could not check slot availability."));
+  return res.json();
+}
+
+export async function fetchMyReservations(): Promise<{
+  orders: RestaurantOrder[];
+  bookings: BanquetBooking[];
+}> {
+  const res = await fetch("/api/my-reservations", { credentials: "same-origin" });
+  if (!res.ok) return { orders: [], bookings: [] };
+  return res.json();
+}
+
+export async function submitContactInquiry(payload: {
+  name: string;
+  phone: string;
+  message: string;
+  _hp?: string;
+}): Promise<{ ok: boolean }> {
+  const res = await fetch("/api/contact", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error(await readSafeError(res, "Could not send message. Please check your details."));
+  }
   return res.json();
 }
 
@@ -51,16 +96,19 @@ export async function createBanquetBooking(payload: {
   customerPhone: string;
   customerEmail: string;
   notes: string;
+  _hp?: string;
   orderedMenu: { menuItemId: string; quantity: number; variantLabel?: string }[];
 }): Promise<BanquetBooking> {
   const res = await fetch("/api/banquet-bookings", {
     method: "POST",
+    credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Could not complete banquet booking");
-  return data;
+  if (!res.ok) {
+    throw new Error(await readSafeError(res, "Could not complete banquet booking."));
+  }
+  return res.json();
 }
 
 export async function createRestaurantOrder(payload: {
@@ -73,136 +121,168 @@ export async function createRestaurantOrder(payload: {
   customerPhone: string;
   customerEmail?: string;
   notes: string;
+  _hp?: string;
   items: { menuItemId: string; quantity: number; variantLabel?: string }[];
 }): Promise<RestaurantOrder> {
   const res = await fetch("/api/orders", {
     method: "POST",
+    credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Could not place order");
-  return data;
+  if (!res.ok) {
+    throw new Error(await readSafeError(res, "Could not submit order. Please check your details."));
+  }
+  return res.json();
 }
 
-export async function verifyAdminPasscode(passcode: string): Promise<boolean> {
-  const res = await fetch("/api/admin/verify", {
+export async function checkAdminSession(): Promise<{
+  authenticated: boolean;
+  username?: string;
+}> {
+  const res = await fetch("/api/admin/session", { credentials: "same-origin" });
+  if (!res.ok) return { authenticated: false };
+  return res.json();
+}
+
+export async function loginAdmin(payload: {
+  username: string;
+  password: string;
+  _hp?: string;
+}): Promise<{ ok: boolean; username?: string; error?: string }> {
+  const res = await fetch("/api/admin/login", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ passcode }),
+    credentials: "same-origin",
+    headers: ADMIN_MUTATION_HEADERS,
+    body: JSON.stringify(payload),
   });
-  return res.ok;
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: await readSafeError(res, "Sign-in failed. Please verify your credentials."),
+    };
+  }
+  return res.json();
 }
 
-export async function fetchAdminOverview(passcode: string): Promise<North6Database> {
-  const res = await fetch("/api/admin/overview", {
-    headers: { "x-admin-passcode": passcode },
+export async function logoutAdmin(): Promise<void> {
+  await fetch("/api/admin/logout", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "X-Requested-With": "fetch" },
   });
-  if (!res.ok) throw new Error("Unauthorized");
+}
+
+export async function fetchAdminOverview(): Promise<AdminOverviewPayload> {
+  const res = await fetch("/api/admin/overview", {
+    credentials: "same-origin",
+  });
+  if (!res.ok) throw new Error(await readSafeError(res, "Session expired. Please sign in again."));
   return res.json();
 }
 
 export async function saveAdminMenuItem(
-  passcode: string,
   item: MenuItem
 ): Promise<{ menuItems: MenuItem[]; item: MenuItem }> {
   const res = await fetch("/api/admin/menu", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-admin-passcode": passcode,
-    },
+    credentials: "same-origin",
+    headers: ADMIN_MUTATION_HEADERS,
     body: JSON.stringify(item),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Failed to save dish");
-  return data;
+  if (!res.ok) throw new Error(await readSafeError(res, "Failed to save dish."));
+  return res.json();
 }
 
 export async function deleteAdminMenuItem(
-  passcode: string,
   id: string
 ): Promise<{ menuItems: MenuItem[] }> {
   const res = await fetch(`/api/admin/menu/${encodeURIComponent(id)}`, {
     method: "DELETE",
-    headers: { "x-admin-passcode": passcode },
+    credentials: "same-origin",
+    headers: { "X-Requested-With": "fetch" },
   });
-  if (!res.ok) throw new Error("Failed to delete dish");
+  if (!res.ok) throw new Error(await readSafeError(res, "Failed to remove dish."));
   return res.json();
 }
 
 export async function updateAdminSiteContent(
-  passcode: string,
   content: Partial<SiteContent>
 ): Promise<{ siteContent: SiteContent }> {
   const res = await fetch("/api/admin/content", {
     method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      "x-admin-passcode": passcode,
-    },
+    credentials: "same-origin",
+    headers: ADMIN_MUTATION_HEADERS,
     body: JSON.stringify(content),
   });
-  if (!res.ok) throw new Error("Failed to update site copy");
+  if (!res.ok) throw new Error(await readSafeError(res, "Failed to update settings."));
   return res.json();
 }
 
 export async function updateAdminBookingStatus(
-  passcode: string,
   id: string,
   status: BanquetBooking["status"]
 ): Promise<BanquetBooking> {
   const res = await fetch(`/api/admin/banquet-bookings/${encodeURIComponent(id)}`, {
     method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      "x-admin-passcode": passcode,
-    },
+    credentials: "same-origin",
+    headers: ADMIN_MUTATION_HEADERS,
     body: JSON.stringify({ status }),
   });
-  if (!res.ok) throw new Error("Failed to update booking");
+  if (!res.ok) throw new Error(await readSafeError(res, "Failed to update booking status."));
   return res.json();
 }
 
 export async function updateAdminOrderStatus(
-  passcode: string,
   id: string,
   status: RestaurantOrder["status"]
 ): Promise<RestaurantOrder> {
   const res = await fetch(`/api/admin/orders/${encodeURIComponent(id)}`, {
     method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      "x-admin-passcode": passcode,
-    },
+    credentials: "same-origin",
+    headers: ADMIN_MUTATION_HEADERS,
     body: JSON.stringify({ status }),
   });
-  if (!res.ok) throw new Error("Failed to update order");
+  if (!res.ok) throw new Error(await readSafeError(res, "Failed to update order status."));
   return res.json();
 }
 
-export async function toggleAdminBlockedSlot(
-  passcode: string,
-  payload: { hallId: string; date: string; slotId: string; reason?: string }
-) {
+export async function toggleAdminBlockedSlot(payload: {
+  hallId: string;
+  date: string;
+  slotId: string;
+  reason?: string;
+}) {
   const res = await fetch("/api/admin/slots/toggle-block", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-admin-passcode": passcode,
-    },
+    credentials: "same-origin",
+    headers: ADMIN_MUTATION_HEADERS,
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error("Failed to toggle slot block");
+  if (!res.ok) throw new Error(await readSafeError(res, "Failed to toggle venue slot."));
   return res.json();
 }
 
-export async function resetAdminDatabase(passcode: string): Promise<North6Database> {
+export async function runAdminBackup(): Promise<{
+  backup: BackupMetadata;
+  backups: BackupMetadata[];
+}> {
+  const res = await fetch("/api/admin/backups/run", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "X-Requested-With": "fetch" },
+  });
+  if (!res.ok) throw new Error(await readSafeError(res, "Could not create database backup."));
+  return res.json();
+}
+
+export async function resetAdminDatabase(): Promise<AdminOverviewPayload> {
   const res = await fetch("/api/admin/reset", {
     method: "POST",
-    headers: { "x-admin-passcode": passcode },
+    credentials: "same-origin",
+    headers: { "X-Requested-With": "fetch" },
   });
-  if (!res.ok) throw new Error("Failed to reset data");
+  if (!res.ok) throw new Error(await readSafeError(res, "Failed to restore dataset."));
   return res.json();
 }
 
