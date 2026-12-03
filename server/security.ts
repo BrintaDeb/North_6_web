@@ -9,7 +9,16 @@ interface RateBucket {
 
 const apiBuckets = new Map<string, RateBucket>();
 const writeBuckets = new Map<string, RateBucket>();
+const phoneBurstBuckets = new Map<string, RateBucket>();
 const loginBuckets = new Map<string, { failures: number; lockedUntil: number; resetAt: number }>();
+
+function pruneExpired(map: Map<string, RateBucket>): void {
+  if (map.size < 1000) return;
+  const now = Date.now();
+  for (const [k, v] of map.entries()) {
+    if (now > v.resetAt) map.delete(k);
+  }
+}
 
 export function getClientIp(req: express.Request): string {
   const forwarded = req.header("x-forwarded-for")?.split(",")[0]?.trim();
@@ -43,8 +52,9 @@ export function apiRateLimiter(
   res: express.Response,
   next: express.NextFunction
 ): void {
+  pruneExpired(apiBuckets);
   const ip = getClientIp(req);
-  const status = checkBucket(apiBuckets, ip, 180, 60 * 1000);
+  const status = checkBucket(apiBuckets, ip, 3500, 60 * 1000);
   if (!status.allowed) {
     res.setHeader("Retry-After", String(status.retryAfterSec));
     res.status(429).json({ error: "Too many requests. Please slow down." });
@@ -58,14 +68,21 @@ export function writeRateLimiter(
   res: express.Response,
   next: express.NextFunction
 ): void {
+  pruneExpired(writeBuckets);
   const ip = getClientIp(req);
-  const status = checkBucket(writeBuckets, ip, 25, 10 * 60 * 1000);
+  const status = checkBucket(writeBuckets, ip, 800, 10 * 60 * 1000);
   if (!status.allowed) {
     res.setHeader("Retry-After", String(status.retryAfterSec));
-    res.status(429).json({ error: "Too many submissions from this network. Please wait a few minutes." });
+    res.status(429).json({ error: "High order traffic from this network. Please retry in a moment." });
     return;
   }
   next();
+}
+
+export function checkPhoneOrderBurstLimit(phone: string): { allowed: boolean; retryAfterSec: number } {
+  pruneExpired(phoneBurstBuckets);
+  const digits = phone.replace(/\D/g, "") || phone.trim();
+  return checkBucket(phoneBurstBuckets, digits, 15, 5 * 60 * 1000);
 }
 
 export function checkLoginRateLimit(

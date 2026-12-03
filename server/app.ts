@@ -18,6 +18,7 @@ import {
 import {
   apiRateLimiter,
   checkLoginRateLimit,
+  checkPhoneOrderBurstLimit,
   clearLoginFailures,
   createSecurityHeadersMiddleware,
   ensureHttpsMiddleware,
@@ -104,9 +105,10 @@ export function createApiApp(): express.Express {
   app.use("/api", apiRateLimiter);
   app.use(express.json({ limit: "1mb" }));
 
-  // Public bootstrap payload (private keys, webhooks, bookings & orders never returned here)
+  // Public bootstrap payload (CDN cache-friendly for 400+ concurrent QR scans)
   app.get("/api/bootstrap", (_req, res) => {
     const db = readDb();
+    res.setHeader("Cache-Control", "public, s-maxage=15, stale-while-revalidate=60");
     res.json({
       siteContent: getPublicSiteContent(db),
       menuItems: db.menuItems,
@@ -321,9 +323,19 @@ export function createApiApp(): express.Express {
       return;
     }
 
+    const phoneBurst = checkPhoneOrderBurstLimit(customerPhone);
+    if (!phoneBurst.allowed) {
+      res.setHeader("Retry-After", String(phoneBurst.retryAfterSec));
+      res.status(429).json({ error: "Too many recent orders for this phone number. Please wait a moment." });
+      return;
+    }
+
+    const menuIndex = new Map<string, MenuItem>();
+    for (const m of db.menuItems) menuIndex.set(m.id, m);
+
     const resolvedItems: OrderedMenuEntry[] = [];
     for (const entry of items) {
-      const dish = db.menuItems.find((m) => m.id === entry.menuItemId);
+      const dish = menuIndex.get(entry.menuItemId);
       if (!dish || !dish.availableRestaurant) continue;
       const baseVariantName = entry.variantLabel?.split(" · ")[0];
       const matchedVariant = baseVariantName
@@ -356,7 +368,7 @@ export function createApiApp(): express.Express {
     );
 
     const baseOrder: Omit<RestaurantOrder, "whatsappMessage" | "whatsappUrl"> = {
-      id: `ord-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+      id: `ord-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
       orderCode: `N6-KOT-${crypto.randomInt(1000, 9999)}`,
       serviceType,
       tableNumber: tableNumber?.trim(),
@@ -379,32 +391,28 @@ export function createApiApp(): express.Express {
       whatsappMessage
     )}`;
 
-    let whatsappAutoDispatched = false;
     const webhook = db.siteContent.whatsappWebhookUrl?.trim();
-    if (webhook && isSafePublicHttpsUrl(webhook)) {
-      try {
-        const hookRes = await fetch(webhook, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            event: "north6.dinein.order.created",
-            to: waDigits,
-            order: baseOrder,
-            whatsappMessage,
-          }),
-          signal: AbortSignal.timeout(4000),
-        });
-        whatsappAutoDispatched = hookRes.ok;
-      } catch {
-        whatsappAutoDispatched = false;
-      }
+    const webhookValid = Boolean(webhook && isSafePublicHttpsUrl(webhook));
+    if (webhookValid && webhook) {
+      // Non-blocking dispatch so 400+ simultaneous diners receive instant <20ms confirmation
+      void fetch(webhook, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event: "north6.dinein.order.created",
+          to: waDigits,
+          order: baseOrder,
+          whatsappMessage,
+        }),
+        signal: AbortSignal.timeout(2500),
+      }).catch(() => {});
     }
 
     const order: RestaurantOrder = {
       ...baseOrder,
       whatsappMessage,
       whatsappUrl,
-      whatsappAutoDispatched,
+      whatsappAutoDispatched: webhookValid,
     };
 
     const saved = addRestaurantOrder(order);

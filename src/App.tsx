@@ -17,7 +17,13 @@ import { North6Logo } from "./components/North6Logo";
 
 export function App() {
   const [data, setData] = useState<BootstrapPayload | null>(null);
-  const [activeView, setActiveView] = useState<ActiveView>("home");
+  const [activeView, setActiveView] = useState<ActiveView>(() => {
+    if (typeof window !== "undefined") {
+      const v = new URLSearchParams(window.location.search).get("view");
+      if (v === "menu") return "menu";
+    }
+    return "home";
+  });
   const [menuInitialCuisine, setMenuInitialCuisine] = useState<"All" | CuisineName>("All");
   const [cartEntries, setCartEntries] = useState<Record<string, CartSelection>>({});
   const [tableNumber, setTableNumber] = useState<string>(() => {
@@ -25,6 +31,12 @@ export function App() {
       const params = new URLSearchParams(window.location.search);
       const t = params.get("table");
       if (t) return t;
+      try {
+        const saved = localStorage.getItem("n6_pref_table");
+        if (saved) return saved;
+      } catch {
+        // Ignore storage restrictions
+      }
     }
     return "Table 04";
   });
@@ -146,7 +158,14 @@ export function App() {
             cartEntries={cartEntries}
             tableNumber={tableNumber}
             initialCuisine={menuInitialCuisine}
-            onChangeTableNumber={setTableNumber}
+            onChangeTableNumber={(tbl) => {
+              setTableNumber(tbl);
+              try {
+                localStorage.setItem("n6_pref_table", tbl);
+              } catch {
+                // Ignore storage errors
+              }
+            }}
             onAddToCart={handleAddToCart}
             onUpdateCartQty={handleUpdateCartQty}
             onOpenOrderDrawer={() => setOrderDrawerOpen(true)}

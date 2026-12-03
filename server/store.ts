@@ -199,7 +199,10 @@ export function updateBookingStatus(
 
 export function addRestaurantOrder(order: RestaurantOrder): RestaurantOrder {
   const db = readDb();
-  writeDb({ ...db, restaurantOrders: [order, ...db.restaurantOrders] });
+  writeDb({
+    ...db,
+    restaurantOrders: [order, ...db.restaurantOrders].slice(0, 2500),
+  });
   return order;
 }
 

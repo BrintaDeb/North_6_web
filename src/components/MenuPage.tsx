@@ -1,12 +1,15 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   Check,
   Eye,
+  Heart,
   MessageCircle,
   Minus,
   Plus,
+  QrCode,
   Search,
+  Sparkles,
 } from "lucide-react";
 import type { CuisineName, MenuItem, SiteContent } from "../../shared/types";
 import { formatINR } from "../lib/api";
@@ -17,6 +20,7 @@ import {
   type CartSelection,
 } from "../lib/menuHelpers";
 import { CuisineEmblemSVG } from "./BotanicalOrnaments";
+import { MenuQRModal } from "./MenuQRModal";
 
 interface MenuPageProps {
   menuItems: MenuItem[];
@@ -68,6 +72,14 @@ const CUISINE_STYLES: Record<CuisineName, CuisineHeaderStyle> = {
 };
 
 const DIETARY_FILTERS = ["All", "Veg", "Eggitarian", "Non-Veg", "Vegan"] as const;
+const TASTE_MODES = [
+  { id: "all", label: "All Tastes" },
+  { id: "mild", label: "Mild / Family" },
+  { id: "spicy", label: "Spicy" },
+  { id: "budget", label: "Under ₹350" },
+  { id: "favs", label: "Favorites" },
+] as const;
+type TasteMode = (typeof TASTE_MODES)[number]["id"];
 const DINE_IN_TABLES = [
   "Table 01",
   "Table 02",
@@ -120,10 +132,51 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   const [serviceBannerMode, setServiceBannerMode] = useState<"on_site" | "takeout" | "banquet">(
     "on_site"
   );
-  const [dietary, setDietary] = useState<(typeof DIETARY_FILTERS)[number]>("All");
+  const [dietary, setDietary] = useState<(typeof DIETARY_FILTERS)[number]>(() => {
+    try {
+      const saved = localStorage.getItem("n6_pref_dietary");
+      if (saved && DIETARY_FILTERS.includes(saved as (typeof DIETARY_FILTERS)[number])) {
+        return saved as (typeof DIETARY_FILTERS)[number];
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return "All";
+  });
+  const [tasteMode, setTasteMode] = useState<TasteMode>("all");
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem("n6_pref_favorites");
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  });
+  const [qrOpen, setQrOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [chosenVariant, setChosenVariant] = useState<Record<string, number>>({});
   const [activeSubAnchor, setActiveSubAnchor] = useState<string>("");
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("n6_pref_dietary", dietary);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [dietary]);
+
+  const toggleFavorite = (id: string) => {
+    setFavoriteIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      try {
+        localStorage.setItem("n6_pref_favorites", JSON.stringify(next));
+      } catch {
+        // Ignore storage access errors
+      }
+      return next;
+    });
+  };
 
   const allDishes = useMemo(
     () => menuItems.filter((item) => item.availableRestaurant || item.availableBanquet),
@@ -139,6 +192,10 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         const matchesVariant = item.variants?.some((v) => v.dietary === dietary);
         if (!matchesMain && !matchesVariant) return false;
       }
+      if (tasteMode === "mild" && (item.spicyLevel ?? 0) > 0) return false;
+      if (tasteMode === "spicy" && (item.spicyLevel ?? 0) === 0) return false;
+      if (tasteMode === "budget" && item.price > 350) return false;
+      if (tasteMode === "favs" && !favoriteIds.includes(item.id)) return false;
       if (
         q &&
         !item.name.toLowerCase().includes(q) &&
@@ -151,7 +208,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
       }
       return true;
     });
-  }, [allDishes, activeCuisine, dietary, query]);
+  }, [allDishes, activeCuisine, dietary, tasteMode, favoriteIds, query]);
 
   const cuisineSections = useMemo(() => {
     const order = activeCuisine === "All" ? CUISINES_ORDER : [activeCuisine];
@@ -257,12 +314,12 @@ export const MenuPage: React.FC<MenuPageProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-2.5">
             <select
               value={tableNumber}
               onChange={(e) => onChangeTableNumber(e.target.value)}
               aria-label="Select Dine-In Table"
-              className="min-h-[38px] w-full rounded-full border border-[#C5A059]/50 bg-[#122117] px-3 py-1.5 text-xs text-[#F8F4EA] focus:outline-none sm:w-auto"
+              className="min-h-[38px] flex-1 rounded-full border border-[#C5A059]/50 bg-[#122117] px-3 py-1.5 text-xs text-[#F8F4EA] focus:outline-none sm:w-auto sm:flex-none"
             >
               {DINE_IN_TABLES.map((t) => (
                 <option key={t} value={t}>
@@ -273,8 +330,18 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 
             <button
               type="button"
+              onClick={() => setQrOpen(true)}
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-[#C5A059]/60 bg-[#122117]/80 px-3 py-1.5 text-xs font-semibold text-[#C5A059] transition-colors hover:bg-[#13808E] hover:text-white"
+              aria-label="Open Direct Menu QR Code"
+            >
+              <QrCode className="h-3.5 w-3.5 shrink-0" />
+              <span>QR Menu</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onOpenOrderDrawer}
-              className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#C5A059] px-3.5 py-1.5 text-xs font-semibold text-[#1B3022] hover:bg-[#d8b772] sm:w-auto"
+              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#C5A059] px-3.5 py-1.5 text-xs font-semibold text-[#1B3022] hover:bg-[#d8b772] sm:flex-none"
             >
               <MessageCircle className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">
@@ -405,6 +472,33 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                 </button>
               ))}
             </div>
+
+            {/* Personalized Taste & Mood Chips */}
+            <div className="mt-3 border-t border-[#F8F4EA]/12 pt-3">
+              <div className="font-clean mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.18em] text-[#C5A059]">
+                <span className="inline-flex items-center gap-1">
+                  <Sparkles className="h-3 w-3" />
+                  Personalize For {tableNumber}
+                </span>
+                <span>{filteredDishes.length} shown</span>
+              </div>
+              <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 lg:flex-wrap">
+                {TASTE_MODES.map((tm) => (
+                  <button
+                    key={tm.id}
+                    type="button"
+                    onClick={() => setTasteMode(tm.id)}
+                    className={`font-clean shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      tasteMode === tm.id
+                        ? "border-[#13808E] bg-[#13808E] text-[#F8F4EA]"
+                        : "border-[#F8F4EA]/20 bg-[#122117]/60 text-[#EFE8D8]/85 hover:border-[#C5A059]"
+                    }`}
+                  >
+                    {tm.id === "favs" ? `${tm.label} (${favoriteIds.length})` : tm.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* Mobile Quick Course Jump Strip */}
@@ -508,69 +602,101 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                         const cartKey = makeCartKey(dish.id, effectiveLabel);
                         const currentQty = cartEntries[cartKey]?.qty || 0;
 
+                        const isFav = favoriteIds.includes(dish.id);
                         return (
                           <div
                             key={dish.id}
-                            className="flex flex-col gap-2 rounded-xl border-t border-[#1B3022]/12 px-2 py-3.5 transition-colors hover:bg-[#EFE8D8]/55"
+                            className="flex flex-col gap-2.5 rounded-2xl border-t border-[#1B3022]/12 px-2.5 py-4 transition-colors hover:bg-[#EFE8D8]/55 sm:px-3"
                           >
-                            <div className="flex items-center justify-between gap-3">
-                              <button
-                                type="button"
-                                onClick={() => onInspectDish(dish)}
-                                className="group flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                              >
-                                <DietaryPill dietary={effectiveDietary} />
-                                <span className="font-royal truncate text-xl text-[#1B3022] group-hover:text-[#13808E] group-hover:underline sm:text-2xl">
-                                  {dish.name}
-                                </span>
-                                <Eye className="h-3.5 w-3.5 shrink-0 opacity-35 transition-opacity group-hover:opacity-90" />
-                              </button>
+                            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                              {/* Full Dish Name ALWAYS Visible (No Truncation on Mobile Devices of Any Size) */}
+                              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                                <div className="pt-1">
+                                  <DietaryPill dietary={effectiveDietary} />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => onInspectDish(dish)}
+                                  className="group min-w-0 flex-1 text-left"
+                                >
+                                  <span className="font-royal block whitespace-normal break-words text-[1.22rem] leading-snug text-[#1B3022] group-hover:text-[#13808E] group-hover:underline sm:text-xl">
+                                    {dish.name}
+                                  </span>
+                                </button>
+                              </div>
 
-                              <div className="flex shrink-0 items-center gap-3">
+                              {/* Aligned Price + Favorite + Inspect + Add/Stepper */}
+                              <div className="flex shrink-0 items-center justify-between gap-2 pl-0 sm:justify-end sm:gap-2.5">
                                 <span className="font-clean tabular-nums text-base font-bold text-[#1B3022]">
                                   {formatINR(effectivePrice)}
                                 </span>
 
-                                {serviceBannerMode === "banquet" || !dish.availableRestaurant ? (
+                                <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
-                                    onClick={() => onAddDishToBanquet(dish)}
-                                    className="font-clean rounded-full border border-[#13808E] px-3 py-1 text-[11px] font-semibold text-[#13808E] hover:bg-[#13808E] hover:text-white"
+                                    onClick={() => toggleFavorite(dish.id)}
+                                    aria-label={isFav ? `Remove ${dish.name} from favorites` : `Save ${dish.name} to favorites`}
+                                    className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
+                                      isFav
+                                        ? "border-[#C5A059] bg-[#C5A059]/20 text-[#8F5E00]"
+                                        : "border-[#1B3022]/15 bg-white/70 text-[#1B3022]/50 hover:text-[#1B3022]"
+                                    }`}
                                   >
-                                    + Banquet
+                                    <Heart className={`h-4 w-4 ${isFav ? "fill-current" : ""}`} />
                                   </button>
-                                ) : currentQty === 0 ? (
+
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      onAddToCart(dish, effectiveLabel, effectivePrice)
-                                    }
-                                    className="font-clean inline-flex items-center gap-1 rounded-full border border-[#1B3022] px-3 py-1 text-[11px] font-semibold text-[#1B3022] transition-colors hover:bg-[#1B3022] hover:text-[#F8F4EA]"
+                                    onClick={() => onInspectDish(dish)}
+                                    aria-label={`View details for ${dish.name}`}
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#1B3022]/15 bg-white/70 text-[#1B3022]/70 hover:border-[#13808E] hover:text-[#13808E]"
                                   >
-                                    <Plus className="h-3 w-3" />
-                                    Add
+                                    <Eye className="h-4 w-4" />
                                   </button>
-                                ) : (
-                                  <div className="inline-flex items-center gap-1 rounded-full bg-[#13808E] px-2.5 py-1 text-[#F8F4EA]">
+
+                                  {serviceBannerMode === "banquet" || !dish.availableRestaurant ? (
                                     <button
                                       type="button"
-                                      onClick={() => onUpdateCartQty(cartKey, -1)}
-                                      aria-label={`Remove one ${dish.name}`}
+                                      onClick={() => onAddDishToBanquet(dish)}
+                                      className="font-clean inline-flex min-h-[38px] items-center rounded-full border border-[#13808E] px-3.5 py-1.5 text-xs font-semibold text-[#13808E] hover:bg-[#13808E] hover:text-white"
                                     >
-                                      <Minus className="h-3.5 w-3.5" />
+                                      + Banquet
                                     </button>
-                                    <span className="font-clean min-w-[18px] text-center text-xs font-bold">
-                                      {currentQty}
-                                    </span>
+                                  ) : currentQty === 0 ? (
                                     <button
                                       type="button"
-                                      onClick={() => onUpdateCartQty(cartKey, 1)}
-                                      aria-label={`Add one ${dish.name}`}
+                                      onClick={() =>
+                                        onAddToCart(dish, effectiveLabel, effectivePrice)
+                                      }
+                                      className="font-clean inline-flex min-h-[38px] items-center gap-1 rounded-full border border-[#1B3022] bg-[#1B3022] px-4 py-1.5 text-xs font-semibold text-[#F8F4EA] transition-colors hover:bg-[#13808E] hover:border-[#13808E]"
                                     >
                                       <Plus className="h-3.5 w-3.5" />
+                                      Add
                                     </button>
-                                  </div>
-                                )}
+                                  ) : (
+                                    <div className="inline-flex min-h-[38px] items-center gap-2 rounded-full bg-[#13808E] px-3 py-1 text-[#F8F4EA]">
+                                      <button
+                                        type="button"
+                                        onClick={() => onUpdateCartQty(cartKey, -1)}
+                                        aria-label={`Remove one ${dish.name}`}
+                                        className="p-0.5"
+                                      >
+                                        <Minus className="h-3.5 w-3.5" />
+                                      </button>
+                                      <span className="font-clean tabular-nums min-w-[18px] text-center text-xs font-bold">
+                                        {currentQty}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => onUpdateCartQty(cartKey, 1)}
+                                        aria-label={`Add one ${dish.name}`}
+                                        className="p-0.5"
+                                      >
+                                        <Plus className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
                               </div>
                             </div>
 
@@ -684,6 +810,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                 onClick={() => {
                   setActiveCuisine("All");
                   setDietary("All");
+                  setTasteMode("all");
                   setQuery("");
                 }}
                 className="c-btn mt-4 rounded-full"
@@ -694,6 +821,13 @@ export const MenuPage: React.FC<MenuPageProps> = ({
           )}
         </div>
       </div>
+
+      <MenuQRModal
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+        tables={DINE_IN_TABLES}
+        initialTable={tableNumber}
+      />
     </div>
   );
 };
