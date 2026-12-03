@@ -11,7 +11,7 @@ import {
   updateOrderStatus,
   updateSiteContent,
   upsertMenuItem,
-} from "./store";
+} from "./store.js";
 import type {
   BanquetBooking,
   MenuItem,

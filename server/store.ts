@@ -8,7 +8,7 @@ import type {
   RestaurantOrder,
   SiteContent,
 } from "../shared/types";
-import { CURRENT_SCHEMA_VERSION, INITIAL_DB } from "./seedData";
+import { CURRENT_SCHEMA_VERSION, INITIAL_DB } from "./seedData.js";
 
 const IS_VERCEL = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 const LOCAL_DATA_DIR = path.resolve(process.cwd(), "data");

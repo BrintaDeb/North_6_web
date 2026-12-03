@@ -1,5 +1,5 @@
 import type { North6Database } from "../shared/types";
-import { PDF_FULL_MENU } from "./pdfMenuCatalog";
+import { PDF_FULL_MENU } from "./pdfMenuCatalog.js";
 
 const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 const nextWeek = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
