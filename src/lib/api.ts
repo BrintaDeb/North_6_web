@@ -3,11 +3,14 @@ import type {
   BanquetBooking,
   BanquetHall,
   BanquetPackage,
+  GuestReview,
   MenuItem,
   North6Database,
   RestaurantOrder,
   SiteContent,
+  TableGameMatch,
   TimeSlotDefinition,
+  WaiterCall,
 } from "../../shared/types";
 
 export interface BootstrapPayload {
@@ -283,6 +286,115 @@ export async function resetAdminDatabase(): Promise<AdminOverviewPayload> {
     headers: { "X-Requested-With": "fetch" },
   });
   if (!res.ok) throw new Error(await readSafeError(res, "Failed to restore dataset."));
+  return res.json();
+}
+
+export interface SettledPaymentReceipt {
+  ok: boolean;
+  receiptId: string;
+  subtotal: number;
+  tipAmount: number;
+  grandTotal: number;
+  splitCount: number;
+  perPersonAmount: number;
+  paymentMethod: string;
+  receiptEmail: string;
+  pointsEarned: number;
+  settledAt: string;
+  orders: RestaurantOrder[];
+}
+
+export async function callWaiter(payload: {
+  tableNumber: string;
+  requestType: WaiterCall["requestType"];
+  note?: string;
+  _hp?: string;
+}): Promise<WaiterCall> {
+  const res = await fetch("/api/waiter-calls", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readSafeError(res, "Could not notify staff."));
+  return res.json();
+}
+
+export async function fetchTableGames(): Promise<{ games: TableGameMatch[] }> {
+  const res = await fetch("/api/table-lounge/games");
+  if (!res.ok) return { games: [] };
+  return res.json();
+}
+
+export async function sendTableGameAction(payload: {
+  action: "create_ttt" | "join_ttt" | "move_ttt" | "trivia_score";
+  matchId?: string;
+  tableNumber: string;
+  cellIndex?: number;
+  scoreDelta?: number;
+}): Promise<{ match: TableGameMatch; games: TableGameMatch[] }> {
+  const res = await fetch("/api/table-lounge/games", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readSafeError(res, "Could not update game."));
+  return res.json();
+}
+
+export async function settleTableBill(payload: {
+  orderIds: string[];
+  paymentMethod: "UPI / Google Pay" | "Apple Pay" | "Card" | "Bank Transfer" | "Cash";
+  tipAmount: number;
+  splitCount: number;
+  receiptEmail: string;
+  _hp?: string;
+}): Promise<SettledPaymentReceipt> {
+  const res = await fetch("/api/payments/settle", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readSafeError(res, "Could not complete payment."));
+  return res.json();
+}
+
+export async function submitGuestReview(payload: {
+  tableNumber: string;
+  rating: number;
+  tags: string[];
+  _hp?: string;
+}): Promise<{ ok: boolean; bonusPoints: number }> {
+  const res = await fetch("/api/reviews", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readSafeError(res, "Could not submit review."));
+  return res.json();
+}
+
+export async function fetchAdminFloorStatus(): Promise<{
+  orders: RestaurantOrder[];
+  waiterCalls: WaiterCall[];
+  guestReviews: GuestReview[];
+}> {
+  const res = await fetch("/api/admin/floor-status", { credentials: "same-origin" });
+  if (!res.ok) throw new Error(await readSafeError(res, "Could not load floor map."));
+  return res.json();
+}
+
+export async function updateAdminWaiterCallStatus(
+  id: string,
+  status: WaiterCall["status"]
+): Promise<WaiterCall> {
+  const res = await fetch(`/api/admin/waiter-calls/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    credentials: "same-origin",
+    headers: ADMIN_MUTATION_HEADERS,
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) throw new Error(await readSafeError(res, "Could not update waiter request."));
   return res.json();
 }
 

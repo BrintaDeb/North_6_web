@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
+  BellRing,
   Check,
   Eye,
   Heart,
@@ -10,6 +11,7 @@ import {
   QrCode,
   Search,
   Sparkles,
+  Wifi,
 } from "lucide-react";
 import type { CuisineName, MenuItem, SiteContent } from "../../shared/types";
 import { formatINR } from "../lib/api";
@@ -21,6 +23,7 @@ import {
 } from "../lib/menuHelpers";
 import { CuisineEmblemSVG } from "./BotanicalOrnaments";
 import { MenuQRModal } from "./MenuQRModal";
+import { TableCompanionModal, type CompanionTab } from "./TableCompanionModal";
 
 interface MenuPageProps {
   menuItems: MenuItem[];
@@ -117,6 +120,7 @@ const MANDARIN_PROTEINS = [
 
 export const MenuPage: React.FC<MenuPageProps> = ({
   menuItems,
+  siteContent,
   cartEntries,
   tableNumber,
   initialCuisine = "All",
@@ -154,6 +158,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     }
   });
   const [qrOpen, setQrOpen] = useState(false);
+  const [companionOpen, setCompanionOpen] = useState(false);
+  const [companionTab, setCompanionTab] = useState<CompanionTab>("wifi");
   const [query, setQuery] = useState("");
   const [chosenVariant, setChosenVariant] = useState<Record<string, number>>({});
   const [activeSubAnchor, setActiveSubAnchor] = useState<string>("");
@@ -330,12 +336,38 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 
             <button
               type="button"
+              onClick={() => {
+                setCompanionTab("waiter");
+                setCompanionOpen(true);
+              }}
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-[#C5A059]/60 bg-[#122117]/80 px-3 py-1.5 text-xs font-semibold text-[#C5A059] transition-colors hover:bg-[#13808E] hover:text-white"
+              aria-label="Call Waiter or Access Wi-Fi"
+            >
+              <BellRing className="h-3.5 w-3.5 shrink-0" />
+              <span>Waiter</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCompanionTab("wifi");
+                setCompanionOpen(true);
+              }}
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-[#C5A059]/60 bg-[#122117]/80 px-3 py-1.5 text-xs font-semibold text-[#F8F4EA] transition-colors hover:bg-[#13808E] hover:text-white"
+              aria-label="Open Table Hub (Wi-Fi, Games, Rewards & Pay)"
+            >
+              <Wifi className="h-3.5 w-3.5 shrink-0 text-[#C5A059]" />
+              <span>Table Hub</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setQrOpen(true)}
               className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-[#C5A059]/60 bg-[#122117]/80 px-3 py-1.5 text-xs font-semibold text-[#C5A059] transition-colors hover:bg-[#13808E] hover:text-white"
               aria-label="Open Direct Menu QR Code"
             >
               <QrCode className="h-3.5 w-3.5 shrink-0" />
-              <span>QR Menu</span>
+              <span>QR</span>
             </button>
 
             <button
@@ -622,6 +654,23 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                                   <span className="font-royal block whitespace-normal break-words text-[1.22rem] leading-snug text-[#1B3022] group-hover:text-[#13808E] group-hover:underline sm:text-xl">
                                     {dish.name}
                                   </span>
+                                  <span className="font-clean mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                                    {dish.spicyLevel && dish.spicyLevel > 0 ? (
+                                      <span className="rounded-full bg-[#8F5E00]/12 px-2 py-0.5 font-bold text-[#8F5E00]">
+                                        {dish.spicyLevel === 2 ? "Fiery" : "Medium Spice"}
+                                      </span>
+                                    ) : null}
+                                    {dish.dealLabel && (
+                                      <span className="rounded-full bg-[#C5A059]/25 px-2 py-0.5 font-bold text-[#1B3022]">
+                                        {dish.dealLabel}
+                                      </span>
+                                    )}
+                                    {dish.allergens && dish.allergens[0] && dish.allergens[0] !== "Allergen-Friendly" && (
+                                      <span className="rounded-full border border-[#1B3022]/15 px-2 py-0.5 font-medium text-[#1B3022]/75">
+                                        Contains: {dish.allergens.slice(0, 2).join(", ")}
+                                      </span>
+                                    )}
+                                  </span>
                                 </button>
                               </div>
 
@@ -827,6 +876,14 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         onClose={() => setQrOpen(false)}
         tables={DINE_IN_TABLES}
         initialTable={tableNumber}
+      />
+
+      <TableCompanionModal
+        open={companionOpen}
+        initialTab={companionTab}
+        onClose={() => setCompanionOpen(false)}
+        tableNumber={tableNumber}
+        siteContent={siteContent}
       />
     </div>
   );

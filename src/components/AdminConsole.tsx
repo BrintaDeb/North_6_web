@@ -3,12 +3,14 @@ import {
   Ban,
   CalendarClock,
   Check,
+  ChefHat,
   DatabaseBackup,
   Download,
   Edit3,
   ExternalLink,
   FileText,
   KeyRound,
+  LayoutGrid,
   LogOut,
   MessageCircle,
   Plus,
@@ -48,6 +50,7 @@ import {
 import { WaterGlassTiltPanel } from "./WaterGlassTiltPanel";
 import { North6Logo } from "./North6Logo";
 import { CUISINES_ORDER } from "../lib/menuHelpers";
+import { StaffFloorAndKDS } from "./StaffFloorAndKDS";
 
 interface AdminConsoleProps {
   onDataMutated: () => Promise<void>;
@@ -69,7 +72,7 @@ const MEDIA_LIBRARY = [
   { label: "Royal Wedding Feast", url: "/media/banquet-royal-wedding.webp" },
 ];
 
-type AdminTab = "menu" | "banquets" | "orders" | "copy" | "backups";
+type AdminTab = "kds" | "floor" | "menu" | "banquets" | "orders" | "copy" | "backups";
 
 export const AdminConsole: React.FC<AdminConsoleProps> = ({
   onDataMutated,
@@ -517,10 +520,12 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
 
         <div className="mb-6 flex flex-wrap gap-2">
           {[
+            { id: "kds" as const, label: "Kitchen Display (KDS)", icon: ChefHat },
+            { id: "floor" as const, label: "Live Floor Map", icon: LayoutGrid },
             { id: "menu" as const, label: "Menu Editor & Rewrite", icon: UtensilsCrossed },
             { id: "banquets" as const, label: "Banquet Bookings & Slots", icon: CalendarClock },
             { id: "orders" as const, label: "Dine-In WhatsApp & KOT", icon: ShoppingBag },
-            { id: "copy" as const, label: "Copy, Socials & WhatsApp", icon: FileText },
+            { id: "copy" as const, label: "Copy, Socials & Wi-Fi", icon: FileText },
             { id: "backups" as const, label: "Daily Backups", icon: DatabaseBackup },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -1233,6 +1238,34 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                   />
                 </div>
               ))}
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase">
+                  Guest Wi-Fi Network (SSID)
+                </label>
+                <input
+                  type="text"
+                  value={copyDraft.wifiSsid || ""}
+                  onChange={(e) =>
+                    setCopyDraft({ ...copyDraft, wifiSsid: e.target.value })
+                  }
+                  placeholder="NORTH6_GUEST_5G"
+                  className="w-full rounded-xl border border-[#1B3022]/20 bg-white px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase">
+                  Guest Wi-Fi Password
+                </label>
+                <input
+                  type="text"
+                  value={copyDraft.wifiPassword || ""}
+                  onChange={(e) =>
+                    setCopyDraft({ ...copyDraft, wifiPassword: e.target.value })
+                  }
+                  placeholder="N6BorderEstate"
+                  className="w-full rounded-xl border border-[#1B3022]/20 bg-white px-3 py-2 text-sm"
+                />
+              </div>
             </div>
 
             <button
@@ -1243,6 +1276,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
               Save Brand Copy &amp; WhatsApp Settings
             </button>
           </form>
+        )}
+
+        {(activeTab === "kds" || activeTab === "floor") && (
+          <StaffFloorAndKDS mode={activeTab} onStatusChanged={refreshAdmin} />
         )}
 
         {/* TAB 5: DAILY BACKUPS & SNAPSHOT INTEGRITY */}

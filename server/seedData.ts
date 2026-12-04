@@ -1,5 +1,47 @@
-import type { North6Database } from "../shared/types";
+import type { MenuItem, North6Database } from "../shared/types";
 import { PDF_FULL_MENU } from "./pdfMenuCatalog.js";
+
+function inferAllergensAndDeals(items: MenuItem[]): MenuItem[] {
+  return items.map((item) => {
+    const text = `${item.name} ${item.ingredients} ${item.description}`.toLowerCase();
+    const allergens: string[] = [];
+    if (/(paneer|cheese|butter|cream|ghee|milk|malai|curd|yogurt|mozzarella|parmesan|cheddar)/.test(text)) {
+      allergens.push("Dairy");
+    }
+    if (/(naan|bread|roti|kulcha|pasta|spaghetti|noodle|bao|bun|crust|flour|wheat|toast|sandwich|tart|pastry)/.test(text)) {
+      allergens.push("Gluten");
+    }
+    if (/(cashew|almond|pistachio|walnut|peanut|nut|kaju|badam)/.test(text)) {
+      allergens.push("Nuts");
+    }
+    if (/(prawn|shrimp|crab|lobster|fish|seafood)/.test(text)) {
+      allergens.push("Seafood / Shellfish");
+    }
+    if (/(soy|tofu|teriyaki|kung pao|manchurian|chilli|oyster)/.test(text)) {
+      allergens.push("Soy");
+    }
+    if (/(egg|mayo|mayonnaise|carbonara|omelette)/.test(text)) {
+      allergens.push("Egg");
+    }
+    if (/(sesame|tahini)/.test(text)) {
+      allergens.push("Sesame");
+    }
+
+    const dealLabel =
+      item.dealLabel ||
+      (item.featured
+        ? "Chef's Deal · 2x Rewards"
+        : item.price <= 220 && item.availableRestaurant
+        ? "Cafe & Table Saver"
+        : undefined);
+
+    return {
+      ...item,
+      allergens: item.allergens || (allergens.length > 0 ? allergens : ["Allergen-Friendly"]),
+      dealLabel,
+    };
+  });
+}
 
 const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 const nextWeek = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
@@ -41,8 +83,10 @@ export const INITIAL_DB: North6Database = {
       twitter: "https://x.com/",
       yelp: "https://www.yelp.com/",
     },
+    wifiSsid: "NORTH6_GUEST_5G",
+    wifiPassword: "N6BorderEstate",
   },
-  menuItems: PDF_FULL_MENU,
+  menuItems: inferAllergensAndDeals(PDF_FULL_MENU),
   banquetHalls: [
     {
       id: "hall-grand-majestic",

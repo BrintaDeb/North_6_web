@@ -102,15 +102,24 @@ export const DishDetailModal: React.FC<DishDetailModalProps> = ({
       </div>
 
       <div className="p-6 sm:p-8">
-        <div className="flex items-center justify-between gap-4 border-b border-[#1B3022]/15 pb-4">
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1B3022]/15 pb-4">
+          <div className="flex flex-wrap items-center gap-2">
             <DietaryPill dietary={activeDietary} />
             {dish.spicyLevel && dish.spicyLevel > 0 ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-[#8F5E00] bg-[#8F5E00]/10 px-2.5 py-0.5 text-xs font-bold text-[#8F5E00]">
                 <Flame className="h-3.5 w-3.5" />
                 {dish.spicyLevel === 2 ? "Fiery" : "Medium Spice"}
               </span>
-            ) : null}
+            ) : (
+              <span className="inline-flex items-center rounded-full border border-[#13808E]/30 bg-[#EFE8D8] px-2.5 py-0.5 text-[11px] font-semibold text-[#1B3022]">
+                Mild Spice
+              </span>
+            )}
+            {dish.dealLabel && (
+              <span className="inline-flex items-center rounded-full bg-[#C5A059] px-2.5 py-0.5 text-[11px] font-bold text-[#1B3022]">
+                {dish.dealLabel}
+              </span>
+            )}
           </div>
 
           <div className="text-right">
@@ -131,9 +140,21 @@ export const DishDetailModal: React.FC<DishDetailModalProps> = ({
 
         <div className="mt-4 rounded-2xl border border-[#C5A059]/40 bg-[#EFE8D8] p-4">
           <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#8F5E00]">
-            Ingredients &amp; Notes
+            Ingredients &amp; Allergen Information
           </div>
           <div className="mt-1 text-sm font-medium text-[#1B3022]">{dish.ingredients}</div>
+          {dish.allergens && dish.allergens.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {dish.allergens.map((al) => (
+                <span
+                  key={al}
+                  className="font-clean rounded-full border border-[#1B3022]/20 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#1B3022]"
+                >
+                  Allergen: {al}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         {(hasVariants || dish.sauceChoices?.length) && (

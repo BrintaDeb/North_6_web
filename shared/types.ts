@@ -28,6 +28,8 @@ export interface MenuItem {
   badge?: string;
   dietary: "Veg" | "Non-Veg" | "Vegan" | "Eggitarian";
   spicyLevel?: 0 | 1 | 2;
+  allergens?: string[];
+  dealLabel?: string;
   image: string;
   availableRestaurant: boolean;
   availableBanquet: boolean;
@@ -124,6 +126,14 @@ export interface RestaurantOrder {
   whatsappUrl?: string;
   whatsappAutoDispatched?: boolean;
   status: "Confirmed" | "Preparing" | "Ready" | "Completed" | "Cancelled";
+  kitchenStartedAt?: string;
+  paymentStatus?: "Unpaid" | "Paid";
+  paymentMethod?: "Cash" | "Card" | "UPI / Google Pay" | "Apple Pay" | "Bank Transfer";
+  tipAmount?: number;
+  splitCount?: number;
+  receiptEmail?: string;
+  receiptId?: string;
+  rewardPointsEarned?: number;
   createdAt: string;
 }
 
@@ -163,6 +173,38 @@ export interface SiteContent {
     twitter?: string;
     yelp?: string;
   };
+  wifiSsid?: string;
+  wifiPassword?: string;
+}
+
+export interface WaiterCall {
+  id: string;
+  tableNumber: string;
+  requestType: "Need Waiter" | "Water & Ice" | "Cutlery & Napkins" | "Request Bill" | "Chef Assistance";
+  note?: string;
+  status: "Active" | "Acknowledged" | "Resolved";
+  createdAt: string;
+}
+
+export interface TableGameMatch {
+  id: string;
+  gameType: "tictactoe" | "trivia";
+  hostTable: string;
+  guestTable?: string;
+  status: "Waiting" | "Active" | "Finished";
+  board?: (string | null)[];
+  turn?: "X" | "O";
+  winner?: string;
+  scores: Record<string, number>;
+  updatedAt: string;
+}
+
+export interface GuestReview {
+  id: string;
+  tableNumber: string;
+  rating: 1 | 2 | 3 | 4 | 5;
+  tags: string[];
+  createdAt: string;
 }
 
 export interface ContactInquiry {
@@ -192,4 +234,7 @@ export interface North6Database {
   restaurantOrders: RestaurantOrder[];
   blockedSlots: BlockedSlot[];
   contactInquiries?: ContactInquiry[];
+  waiterCalls?: WaiterCall[];
+  tableGames?: TableGameMatch[];
+  guestReviews?: GuestReview[];
 }

@@ -3,10 +3,13 @@ import path from "node:path";
 import type {
   BanquetBooking,
   BlockedSlot,
+  GuestReview,
   MenuItem,
   North6Database,
   RestaurantOrder,
   SiteContent,
+  TableGameMatch,
+  WaiterCall,
 } from "../shared/types";
 import { CURRENT_SCHEMA_VERSION, INITIAL_DB } from "./seedData.js";
 
@@ -63,6 +66,19 @@ function ensureDbFile(): North6Database {
     if (parsed.siteContent && !parsed.siteContent.socialLinks) {
       parsed.siteContent.socialLinks = structuredClone(INITIAL_DB.siteContent.socialLinks);
     }
+    if (parsed.siteContent && !parsed.siteContent.wifiSsid) {
+      parsed.siteContent.wifiSsid = INITIAL_DB.siteContent.wifiSsid;
+      parsed.siteContent.wifiPassword = INITIAL_DB.siteContent.wifiPassword;
+    }
+    const seedById = new Map(INITIAL_DB.menuItems.map((m) => [m.id, m]));
+    parsed.menuItems = parsed.menuItems.map((m) => {
+      const seed = seedById.get(m.id);
+      return {
+        ...m,
+        allergens: m.allergens || seed?.allergens || ["Allergen-Friendly"],
+        dealLabel: m.dealLabel ?? seed?.dealLabel,
+      };
+    });
     if (!parsed.schemaVersion || parsed.schemaVersion < CURRENT_SCHEMA_VERSION) {
       const upgraded: North6Database = {
         ...structuredClone(INITIAL_DB),
@@ -214,9 +230,89 @@ export function updateOrderStatus(
   const idx = db.restaurantOrders.findIndex((o) => o.id === id);
   if (idx < 0) return null;
   const next = [...db.restaurantOrders];
-  next[idx] = { ...next[idx], status };
+  next[idx] = {
+    ...next[idx],
+    status,
+    kitchenStartedAt:
+      status === "Preparing" && !next[idx].kitchenStartedAt
+        ? new Date().toISOString()
+        : next[idx].kitchenStartedAt,
+  };
   writeDb({ ...db, restaurantOrders: next });
   return next[idx];
+}
+
+export function settleGuestOrders(
+  orderIds: string[],
+  details: {
+    paymentMethod: NonNullable<RestaurantOrder["paymentMethod"]>;
+    tipAmount: number;
+    splitCount: number;
+    receiptEmail: string;
+    receiptId: string;
+  }
+): RestaurantOrder[] {
+  const db = readDb();
+  const idSet = new Set(orderIds);
+  const updated: RestaurantOrder[] = [];
+  const nextOrders = db.restaurantOrders.map((ord) => {
+    if (!idSet.has(ord.id)) return ord;
+    const pts = Math.max(5, Math.floor((ord.totalAmount + details.tipAmount) / 20));
+    const settled: RestaurantOrder = {
+      ...ord,
+      status: ord.status === "Cancelled" ? "Cancelled" : "Completed",
+      paymentStatus: "Paid",
+      paymentMethod: details.paymentMethod,
+      tipAmount: details.tipAmount,
+      splitCount: details.splitCount,
+      receiptEmail: details.receiptEmail,
+      receiptId: details.receiptId,
+      rewardPointsEarned: pts,
+    };
+    updated.push(settled);
+    return settled;
+  });
+  writeDb({ ...db, restaurantOrders: nextOrders });
+  return updated;
+}
+
+export function addWaiterCall(call: WaiterCall): WaiterCall {
+  const db = readDb();
+  const prev = db.waiterCalls || [];
+  writeDb({ ...db, waiterCalls: [call, ...prev].slice(0, 120) });
+  return call;
+}
+
+export function updateWaiterCallStatus(
+  id: string,
+  status: WaiterCall["status"]
+): WaiterCall | null {
+  const db = readDb();
+  const prev = db.waiterCalls || [];
+  const idx = prev.findIndex((w) => w.id === id);
+  if (idx < 0) return null;
+  const next = [...prev];
+  next[idx] = { ...next[idx], status };
+  writeDb({ ...db, waiterCalls: next });
+  return next[idx];
+}
+
+export function upsertTableGame(match: TableGameMatch): TableGameMatch {
+  const db = readDb();
+  const prev = db.tableGames || [];
+  const idx = prev.findIndex((g) => g.id === match.id);
+  const next = [...prev];
+  if (idx >= 0) next[idx] = match;
+  else next.unshift(match);
+  writeDb({ ...db, tableGames: next.slice(0, 40) });
+  return match;
+}
+
+export function addGuestReview(review: GuestReview): GuestReview {
+  const db = readDb();
+  const prev = db.guestReviews || [];
+  writeDb({ ...db, guestReviews: [review, ...prev].slice(0, 200) });
+  return review;
 }
 
 export function toggleBlockedSlot(block: Omit<BlockedSlot, "id">): BlockedSlot[] {

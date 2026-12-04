@@ -205,6 +205,59 @@ export const AdminSiteContentSchema = z.object({
       yelp: OptionalPublicHttps.optional(),
     })
     .optional(),
+  wifiSsid: SafeString(2, 60).optional(),
+  wifiPassword: SafeString(4, 64).optional(),
+});
+
+export const WaiterCallSchema = z.object({
+  tableNumber: SafeString(2, 40),
+  requestType: z.enum([
+    "Need Waiter",
+    "Water & Ice",
+    "Cutlery & Napkins",
+    "Request Bill",
+    "Chef Assistance",
+  ]),
+  note: OptionalSafeString(200),
+  _hp: z.string().optional(),
+});
+
+export const WaiterCallStatusSchema = z.object({
+  status: z.enum(["Active", "Acknowledged", "Resolved"]),
+});
+
+export const PaymentSettleSchema = z.object({
+  orderIds: z.array(SafeString(3, 100)).min(1).max(30),
+  paymentMethod: z.enum([
+    "UPI / Google Pay",
+    "Apple Pay",
+    "Card",
+    "Bank Transfer",
+    "Cash",
+  ]),
+  tipAmount: z.coerce.number().min(0).max(50000).default(0),
+  splitCount: z.coerce.number().int().min(1).max(20).default(1),
+  receiptEmail: z
+    .string()
+    .trim()
+    .email("Please enter a valid email address for your receipt.")
+    .max(120),
+  _hp: z.string().optional(),
+});
+
+export const TableGameActionSchema = z.object({
+  action: z.enum(["create_ttt", "join_ttt", "move_ttt", "trivia_score"]),
+  matchId: SafeString(3, 100).optional(),
+  tableNumber: SafeString(2, 40),
+  cellIndex: z.coerce.number().int().min(0).max(8).optional(),
+  scoreDelta: z.coerce.number().int().min(0).max(100).optional(),
+});
+
+export const GuestReviewSchema = z.object({
+  tableNumber: SafeString(2, 40),
+  rating: z.coerce.number().int().min(1).max(5),
+  tags: z.array(SafeString(2, 40)).max(6).default([]),
+  _hp: z.string().optional(),
 });
 
 export const BookingStatusSchema = z.object({

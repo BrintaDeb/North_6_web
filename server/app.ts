@@ -30,17 +30,22 @@ import {
 import {
   addBanquetBooking,
   addContactInquiry,
+  addGuestReview,
   addRestaurantOrder,
+  addWaiterCall,
   deleteMenuItem,
   getPublicSiteContent,
   isSlotUnavailable,
   readDb,
   resetDbToSeed,
+  settleGuestOrders,
   toggleBlockedSlot,
   updateBookingStatus,
   updateOrderStatus,
   updateSiteContent,
+  updateWaiterCallStatus,
   upsertMenuItem,
+  upsertTableGame,
 } from "./store.js";
 import {
   AdminMenuItemSchema,
@@ -48,11 +53,16 @@ import {
   BanquetBookingSchema,
   BookingStatusSchema,
   ContactInquirySchema,
+  GuestReviewSchema,
   LoginSchema,
   OrderSchema,
   OrderStatusSchema,
+  PaymentSettleSchema,
   SlotQuerySchema,
+  TableGameActionSchema,
   ToggleSlotSchema,
+  WaiterCallSchema,
+  WaiterCallStatusSchema,
 } from "./validation.js";
 import type {
   BanquetBooking,
@@ -420,6 +430,211 @@ export function createApiApp(): express.Express {
     res.status(201).json(saved);
   });
 
+  // One-Tap Guest Waiter Call -> appears live on Staff Floor Map
+  app.post("/api/waiter-calls", writeRateLimiter, (req, res) => {
+    if (isBotHoneypotTriggered(req.body)) {
+      res.status(400).json({ error: "Invalid request." });
+      return;
+    }
+    const parsed = WaiterCallSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid service request." });
+      return;
+    }
+    const call = addWaiterCall({
+      id: `wc-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+      tableNumber: parsed.data.tableNumber,
+      requestType: parsed.data.requestType,
+      note: parsed.data.note || undefined,
+      status: "Active",
+      createdAt: new Date().toISOString(),
+    });
+    res.status(201).json(call);
+  });
+
+  // Cross-Table & Same-Table Multiplayer Games (Tic-Tac-Toe + Trivia Leaderboard)
+  app.get("/api/table-lounge/games", (_req, res) => {
+    const db = readDb();
+    res.json({ games: db.tableGames || [] });
+  });
+
+  app.post("/api/table-lounge/games", writeRateLimiter, (req, res) => {
+    const parsed = TableGameActionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid game action." });
+      return;
+    }
+    const db = readDb();
+    const games = db.tableGames || [];
+    const { action, matchId, tableNumber, cellIndex, scoreDelta } = parsed.data;
+
+    if (action === "create_ttt") {
+      const created = upsertTableGame({
+        id: `gm-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`,
+        gameType: "tictactoe",
+        hostTable: tableNumber,
+        status: "Waiting",
+        board: Array(9).fill(null),
+        turn: "X",
+        scores: { [tableNumber]: 0 },
+        updatedAt: new Date().toISOString(),
+      });
+      res.status(201).json({ match: created, games: readDb().tableGames || [] });
+      return;
+    }
+
+    if (action === "join_ttt" && matchId) {
+      const target = games.find((g) => g.id === matchId && g.gameType === "tictactoe");
+      if (!target) {
+        res.status(404).json({ error: "Match not found." });
+        return;
+      }
+      const joined = upsertTableGame({
+        ...target,
+        guestTable: target.guestTable || tableNumber,
+        status: "Active",
+        scores: { ...target.scores, [tableNumber]: target.scores[tableNumber] || 0 },
+        updatedAt: new Date().toISOString(),
+      });
+      res.json({ match: joined, games: readDb().tableGames || [] });
+      return;
+    }
+
+    if (action === "move_ttt" && matchId && typeof cellIndex === "number") {
+      const target = games.find((g) => g.id === matchId && g.gameType === "tictactoe");
+      if (!target || !target.board || target.status === "Finished") {
+        res.status(400).json({ error: "Match is not active." });
+        return;
+      }
+      if (target.board[cellIndex] !== null) {
+        res.status(400).json({ error: "Cell already taken." });
+        return;
+      }
+      const nextBoard = [...target.board];
+      const mark = target.turn || "X";
+      nextBoard[cellIndex] = mark;
+      const lines = [
+        [0, 1, 2], [3, 4, 5], [6, 7, 8],
+        [0, 3, 6], [1, 4, 7], [2, 5, 8],
+        [0, 4, 8], [2, 4, 6],
+      ];
+      let winner: string | undefined;
+      for (const [a, b, c] of lines) {
+        if (nextBoard[a] && nextBoard[a] === nextBoard[b] && nextBoard[a] === nextBoard[c]) {
+          winner = nextBoard[a] === "X" ? target.hostTable : target.guestTable || "Partner";
+          break;
+        }
+      }
+      const full = !winner && nextBoard.every((cell) => cell !== null);
+      const updated = upsertTableGame({
+        ...target,
+        board: nextBoard,
+        turn: mark === "X" ? "O" : "X",
+        status: winner || full ? "Finished" : "Active",
+        winner: winner || (full ? "Draw" : undefined),
+        updatedAt: new Date().toISOString(),
+      });
+      res.json({ match: updated, games: readDb().tableGames || [] });
+      return;
+    }
+
+    if (action === "trivia_score") {
+      let boardMatch = games.find((g) => g.gameType === "trivia");
+      if (!boardMatch) {
+        boardMatch = {
+          id: "gm-trivia-live",
+          gameType: "trivia",
+          hostTable: tableNumber,
+          status: "Active",
+          scores: {},
+          updatedAt: new Date().toISOString(),
+        };
+      }
+      const nextScores = {
+        ...boardMatch.scores,
+        [tableNumber]: (boardMatch.scores[tableNumber] || 0) + (scoreDelta || 10),
+      };
+      const updated = upsertTableGame({
+        ...boardMatch,
+        scores: nextScores,
+        updatedAt: new Date().toISOString(),
+      });
+      res.json({ match: updated, games: readDb().tableGames || [] });
+      return;
+    }
+
+    res.status(400).json({ error: "Invalid game request." });
+  });
+
+  // Table Checkout: Split Bill, Tip, Multi-Method Pay & Instant Email Receipt (Scoped to Guest Session)
+  app.post("/api/payments/settle", writeRateLimiter, (req, res) => {
+    if (isBotHoneypotTriggered(req.body)) {
+      res.status(400).json({ error: "Invalid request." });
+      return;
+    }
+    const parsed = PaymentSettleSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || "Please check payment fields." });
+      return;
+    }
+    const scoped = getGuestScopedIds(req);
+    const allowedSet = new Set(scoped.orderIds);
+    const requested = parsed.data.orderIds.filter((id) => allowedSet.has(id));
+    if (requested.length === 0) {
+      res.status(403).json({ error: "No eligible session orders found to settle." });
+      return;
+    }
+
+    const receiptId = `N6-RCP-${crypto.randomInt(100000, 999999)}`;
+    const settled = settleGuestOrders(requested, {
+      paymentMethod: parsed.data.paymentMethod,
+      tipAmount: parsed.data.tipAmount,
+      splitCount: parsed.data.splitCount,
+      receiptEmail: parsed.data.receiptEmail,
+      receiptId,
+    });
+    const subtotal = settled.reduce((s, o) => s + o.totalAmount, 0);
+    const grandTotal = subtotal + parsed.data.tipAmount;
+    const perPerson = Math.ceil(grandTotal / parsed.data.splitCount);
+    const pointsEarned = settled.reduce((s, o) => s + (o.rewardPointsEarned || 0), 0);
+
+    res.json({
+      ok: true,
+      receiptId,
+      subtotal,
+      tipAmount: parsed.data.tipAmount,
+      grandTotal,
+      splitCount: parsed.data.splitCount,
+      perPersonAmount: perPerson,
+      paymentMethod: parsed.data.paymentMethod,
+      receiptEmail: parsed.data.receiptEmail,
+      pointsEarned,
+      settledAt: new Date().toISOString(),
+      orders: settled,
+    });
+  });
+
+  // 1-Tap Guest Review
+  app.post("/api/reviews", writeRateLimiter, (req, res) => {
+    if (isBotHoneypotTriggered(req.body)) {
+      res.status(400).json({ error: "Invalid request." });
+      return;
+    }
+    const parsed = GuestReviewSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Please select a rating from 1 to 5 stars." });
+      return;
+    }
+    const saved = addGuestReview({
+      id: `rev-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+      tableNumber: parsed.data.tableNumber,
+      rating: parsed.data.rating as 1 | 2 | 3 | 4 | 5,
+      tags: parsed.data.tags,
+      createdAt: new Date().toISOString(),
+    });
+    res.status(201).json({ ok: true, review: saved, bonusPoints: 25 });
+  });
+
   // Admin session check
   app.get("/api/admin/session", (req, res) => {
     const session = getAuthenticatedAdmin(req);
@@ -595,6 +810,30 @@ export function createApiApp(): express.Express {
     }
     const blockedSlots = toggleBlockedSlot(parsed.data);
     res.json({ blockedSlots });
+  });
+
+  // Admin Live Floor Map + Active Waiter Calls + KDS Feed
+  app.get("/api/admin/floor-status", requireAdmin, (_req, res) => {
+    const db = readDb();
+    res.json({
+      orders: db.restaurantOrders.slice(0, 80),
+      waiterCalls: db.waiterCalls || [],
+      guestReviews: (db.guestReviews || []).slice(0, 25),
+    });
+  });
+
+  app.patch("/api/admin/waiter-calls/:id", requireAdmin, (req, res) => {
+    const parsed = WaiterCallStatusSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid status." });
+      return;
+    }
+    const updated = updateWaiterCallStatus(String(req.params.id), parsed.data.status);
+    if (!updated) {
+      res.status(404).json({ error: "Waiter call not found." });
+      return;
+    }
+    res.json(updated);
   });
 
   // Admin trigger manual backup & list backups
