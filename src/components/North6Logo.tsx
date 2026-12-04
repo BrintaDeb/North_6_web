@@ -44,7 +44,7 @@ export const North6Logo: React.FC<North6LogoProps> = ({
       : "text-[#13808E]";
 
   return (
-    <div className={`inline-flex items-center gap-3 select-none ${className}`}>
+    <div className={`inline-flex shrink-0 items-center gap-2 select-none sm:gap-3 ${className}`}>
       <svg
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 320 300"
@@ -63,15 +63,15 @@ export const North6Logo: React.FC<North6LogoProps> = ({
       </svg>
 
       {showWordmark && (
-        <div className="flex flex-col leading-none">
+        <div className="flex flex-col whitespace-nowrap leading-none">
           <span
-            className={`font-royal text-2xl font-bold tracking-[0.06em] ${wordmarkColor}`}
+            className={`font-royal text-xl font-bold tracking-[0.04em] sm:text-2xl sm:tracking-[0.06em] ${wordmarkColor}`}
           >
             NORTH 6
           </span>
           {subtitle && (
             <span
-              className={`font-clean mt-0.5 text-[9.5px] font-semibold uppercase tracking-[0.22em] ${subtitleColor}`}
+              className={`font-clean mt-0.5 text-[8px] font-semibold uppercase tracking-[0.14em] sm:text-[9.5px] sm:tracking-[0.22em] ${subtitleColor}`}
             >
               {subtitle}
             </span>

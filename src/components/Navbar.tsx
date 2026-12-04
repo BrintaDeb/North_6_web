@@ -73,13 +73,13 @@ export const Navbar: React.FC<NavbarProps> = ({
     >
       <nav
         aria-label="Primary Navigation"
-        className="mx-auto grid h-16 max-w-7xl grid-cols-[auto_1fr_auto] items-center gap-2 px-3.5 sm:h-20 sm:px-6 lg:flex lg:justify-between lg:px-8"
+        className="mx-auto grid h-16 max-w-7xl grid-cols-[40px_1fr_auto] items-center gap-2 px-3 sm:h-20 sm:grid-cols-[44px_1fr_auto] sm:px-6 lg:flex lg:justify-between lg:px-8"
       >
         {/* Mobile Left Hamburger (Balanced against Right Actions) */}
         <button
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#1B3022]/20 bg-[#EFE8D8]/70 text-[#1B3022] transition-all hover:border-[#13808E] hover:bg-[#13808E] hover:text-[#F8F4EA] active:scale-95 lg:hidden"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#1B3022]/20 bg-[#EFE8D8]/70 text-[#1B3022] transition-all hover:border-[#13808E] hover:bg-[#13808E] hover:text-[#F8F4EA] active:scale-95 sm:h-11 sm:w-11 lg:hidden"
           aria-label="Toggle navigation menu"
           aria-expanded={mobileOpen}
         >
@@ -91,7 +91,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={handleOpenMenuPage}
-            className={`n6-nav-link group font-royal text-base tracking-wide ${
+            className={`n6-nav-link group inline-flex font-royal text-base tracking-wide ${
               activeView === "menu" ? "is-active font-semibold" : "text-[#1B3022]"
             }`}
           >
@@ -101,7 +101,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => handleHomeAnchor("banquet")}
-            className="n6-nav-link group font-royal text-base tracking-wide text-[#1B3022]"
+            className="n6-nav-link group inline-flex font-royal text-base tracking-wide text-[#1B3022]"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#C5A059] transition-transform duration-300 group-hover:scale-125" />
             <span>Banquet</span>
@@ -109,37 +109,30 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => handleHomeAnchor("book-banquet")}
-            className="n6-nav-link group font-royal text-base tracking-wide text-[#1B3022]"
+            className="n6-nav-link group inline-flex font-royal text-base tracking-wide text-[#1B3022]"
           >
             <CalendarClock className="h-3.5 w-3.5 text-[#C5A059] transition-transform duration-300 group-hover:-translate-y-0.5" />
             <span>Book Slot</span>
           </button>
         </div>
 
-        {/* Centered Interactive Brand Mark */}
-        <div className="flex justify-center">
+        {/* Single Responsive Centered Brand Mark */}
+        <div className="flex min-w-0 justify-center">
           <button
             type="button"
             onClick={() => handleHomeAnchor("hero")}
-            className="group inline-flex items-center rounded-2xl px-2 py-1 transition-transform duration-300 hover:scale-[1.03] active:scale-98 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#13808E]"
+            className="group inline-flex max-w-full items-center rounded-2xl px-1.5 py-1 transition-transform duration-300 hover:scale-[1.03] active:scale-98 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#13808E] sm:px-2"
           >
             <North6Logo
               variant="brand"
               size="sm"
               subtitle="AKHAURA · AGARTALA"
-              className="sm:hidden"
-            />
-            <North6Logo
-              variant="brand"
-              size="md"
-              subtitle="AKHAURA · AGARTALA"
-              className="hidden sm:inline-flex"
             />
           </button>
         </div>
 
         {/* Right Actions (Aligned for Mobile + Desktop) */}
-        <div className="flex items-center justify-end gap-1.5 sm:gap-3 lg:flex-1">
+        <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-3 lg:flex-1">
           <button
             type="button"
             onClick={() => handleHomeAnchor("contact")}
@@ -152,13 +145,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onOpenOrderDrawer}
-            className="group relative inline-flex h-10 items-center justify-center gap-1.5 overflow-hidden rounded-full border border-[#1B3022] bg-[#1B3022] px-3 text-xs font-medium tracking-wider text-[#F8F4EA] shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#13808E] hover:bg-[#13808E] hover:shadow-md active:scale-95 sm:h-10 sm:px-4"
+            className="group relative inline-flex h-9 items-center justify-center gap-1 overflow-hidden rounded-full border border-[#1B3022] bg-[#1B3022] px-2.5 text-xs font-medium tracking-wider text-[#F8F4EA] shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#13808E] hover:bg-[#13808E] hover:shadow-md active:scale-95 sm:h-10 sm:gap-1.5 sm:px-4"
             aria-label={`Open Table Tray (${cartCount} items)`}
           >
-            <ShoppingBag className="h-4 w-4 text-[#C5A059] transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110" />
+            <ShoppingBag className="h-3.5 w-3.5 text-[#C5A059] transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110 sm:h-4 sm:w-4" />
             <span className="font-clean hidden uppercase sm:inline">Tray</span>
             {cartCount > 0 && (
-              <span className="font-clean tabular-nums inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#C5A059] px-1 text-[10px] font-bold text-[#1B3022]">
+              <span className="font-clean tabular-nums inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C5A059] px-1 text-[10px] font-bold text-[#1B3022] sm:h-5 sm:min-w-5">
                 {cartCount}
               </span>
             )}
@@ -170,7 +163,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               setMobileOpen(false);
               onChangeView(activeView === "admin" ? "home" : "admin");
             }}
-            className={`group inline-flex h-10 items-center justify-center gap-1.5 rounded-full border px-2.5 text-xs transition-all duration-300 hover:-translate-y-0.5 active:scale-95 sm:px-3.5 ${
+            className={`group inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-full border text-xs transition-all duration-300 hover:-translate-y-0.5 active:scale-95 sm:h-10 sm:w-auto sm:px-3.5 ${
               activeView === "admin"
                 ? "border-[#13808E] bg-[#13808E] text-[#F8F4EA] shadow-md"
                 : "border-[#1B3022]/25 bg-white/60 text-[#1B3022] hover:border-[#C5A059] hover:bg-white hover:shadow-sm"

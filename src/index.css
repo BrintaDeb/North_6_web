@@ -76,40 +76,41 @@
 }
 
 /* Interactive desktop header link glow + animated gold underline sweep */
-.n6-nav-link {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.45rem 0.9rem;
-  border-radius: 9999px;
-  transition:
-    color 0.28s ease,
-    background-color 0.28s ease,
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.n6-nav-link::after {
-  content: "";
-  position: absolute;
-  left: 1rem;
-  right: 1rem;
-  bottom: 0.18rem;
-  height: 2px;
-  border-radius: 9999px;
-  background: linear-gradient(90deg, #13808e, #c5a059);
-  transform: scaleX(0);
-  transform-origin: center;
-  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.n6-nav-link:hover,
-.n6-nav-link.is-active {
-  color: #13808e;
-  background-color: rgba(19, 128, 142, 0.08);
-  transform: translateY(-1px);
-}
-.n6-nav-link:hover::after,
-.n6-nav-link.is-active::after {
-  transform: scaleX(1);
+@layer components {
+  .n6-nav-link {
+    position: relative;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 9999px;
+    transition:
+      color 0.28s ease,
+      background-color 0.28s ease,
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .n6-nav-link::after {
+    content: "";
+    position: absolute;
+    left: 1rem;
+    right: 1rem;
+    bottom: 0.18rem;
+    height: 2px;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #13808e, #c5a059);
+    transform: scaleX(0);
+    transform-origin: center;
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .n6-nav-link:hover,
+  .n6-nav-link.is-active {
+    color: #13808e;
+    background-color: rgba(19, 128, 142, 0.08);
+    transform: translateY(-1px);
+  }
+  .n6-nav-link:hover::after,
+  .n6-nav-link.is-active::after {
+    transform: scaleX(1);
+  }
 }
 
 /* Tactile fine linen grain backdrop overlay */
