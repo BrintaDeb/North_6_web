@@ -160,6 +160,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   const [qrOpen, setQrOpen] = useState(false);
   const [companionOpen, setCompanionOpen] = useState(false);
   const [companionTab, setCompanionTab] = useState<CompanionTab>("wifi");
+  const [activeWokSauce, setActiveWokSauce] = useState<string>(MANDARIN_SAUCES[0]);
   const [query, setQuery] = useState("");
   const [chosenVariant, setChosenVariant] = useState<Record<string, number>>({});
   const [activeSubAnchor, setActiveSubAnchor] = useState<string>("");
@@ -320,68 +321,73 @@ export const MenuPage: React.FC<MenuPageProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-2.5">
-            <select
-              value={tableNumber}
-              onChange={(e) => onChangeTableNumber(e.target.value)}
-              aria-label="Select Dine-In Table"
-              className="min-h-[38px] flex-1 rounded-full border border-[#C5A059]/50 bg-[#122117] px-3 py-1.5 text-xs text-[#F8F4EA] focus:outline-none sm:w-auto sm:flex-none"
-            >
-              {DINE_IN_TABLES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+          {/* Mobile Clean 2-Row Action Bar + Desktop Inline Bar */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+              <select
+                value={tableNumber}
+                onChange={(e) => onChangeTableNumber(e.target.value)}
+                aria-label="Select Dine-In Table"
+                className="min-h-[40px] w-full rounded-full border border-[#C5A059]/50 bg-[#122117] px-3 py-1.5 text-xs font-medium text-[#F8F4EA] focus:outline-none sm:w-auto"
+              >
+                {DINE_IN_TABLES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
 
-            <button
-              type="button"
-              onClick={() => {
-                setCompanionTab("waiter");
-                setCompanionOpen(true);
-              }}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-[#C5A059]/60 bg-[#122117]/80 px-3 py-1.5 text-xs font-semibold text-[#C5A059] transition-colors hover:bg-[#13808E] hover:text-white"
-              aria-label="Call Waiter or Access Wi-Fi"
-            >
-              <BellRing className="h-3.5 w-3.5 shrink-0" />
-              <span>Waiter</span>
-            </button>
+              <button
+                type="button"
+                onClick={onOpenOrderDrawer}
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full bg-[#C5A059] px-3.5 py-1.5 text-xs font-bold text-[#1B3022] hover:bg-[#d8b772] sm:w-auto"
+              >
+                <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {totalCartItems > 0
+                    ? `Tray (${totalCartItems} · ${formatINR(totalCartAmount)})`
+                    : "WhatsApp Tray"}
+                </span>
+              </button>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setCompanionTab("wifi");
-                setCompanionOpen(true);
-              }}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-[#C5A059]/60 bg-[#122117]/80 px-3 py-1.5 text-xs font-semibold text-[#F8F4EA] transition-colors hover:bg-[#13808E] hover:text-white"
-              aria-label="Open Table Hub (Wi-Fi, Games, Rewards & Pay)"
-            >
-              <Wifi className="h-3.5 w-3.5 shrink-0 text-[#C5A059]" />
-              <span>Table Hub</span>
-            </button>
+            <div className="grid grid-cols-3 gap-2 sm:flex sm:items-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setCompanionTab("waiter");
+                  setCompanionOpen(true);
+                }}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[#C5A059]/55 bg-[#122117]/80 px-2.5 py-1.5 text-xs font-semibold text-[#C5A059] transition-colors hover:bg-[#13808E] hover:text-white"
+                aria-label="Call Waiter"
+              >
+                <BellRing className="h-3.5 w-3.5 shrink-0" />
+                <span>Waiter</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setQrOpen(true)}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-[#C5A059]/60 bg-[#122117]/80 px-3 py-1.5 text-xs font-semibold text-[#C5A059] transition-colors hover:bg-[#13808E] hover:text-white"
-              aria-label="Open Direct Menu QR Code"
-            >
-              <QrCode className="h-3.5 w-3.5 shrink-0" />
-              <span>QR</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCompanionTab("wifi");
+                  setCompanionOpen(true);
+                }}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[#C5A059]/55 bg-[#122117]/80 px-2.5 py-1.5 text-xs font-semibold text-[#F8F4EA] transition-colors hover:bg-[#13808E] hover:text-white"
+                aria-label="Open Table Hub (Wi-Fi, Games, Rewards & Pay)"
+              >
+                <Wifi className="h-3.5 w-3.5 shrink-0 text-[#C5A059]" />
+                <span>Table Hub</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={onOpenOrderDrawer}
-              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#C5A059] px-3.5 py-1.5 text-xs font-semibold text-[#1B3022] hover:bg-[#d8b772] sm:flex-none"
-            >
-              <MessageCircle className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">
-                {totalCartItems > 0
-                  ? `Tray (${totalCartItems} · ${formatINR(totalCartAmount)})`
-                  : "WhatsApp Tray"}
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setQrOpen(true)}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[#C5A059]/55 bg-[#122117]/80 px-2.5 py-1.5 text-xs font-semibold text-[#C5A059] transition-colors hover:bg-[#13808E] hover:text-white"
+                aria-label="Open Direct Menu QR Code"
+              >
+                <QrCode className="h-3.5 w-3.5 shrink-0" />
+                <span>QR</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -425,24 +431,24 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         </div>
       </div>
 
-      {/* Clean Scalloped Split Header with Gold Hairline & Cuisine Emblem */}
+      {/* Clean Scalloped Split Header (Compact on Mobile so Food Starts Right Away) */}
       <div
         className="relative overflow-hidden text-[#F8F4EA] transition-colors duration-500"
         style={{ backgroundColor: headerTheme.headerBgHex }}
       >
-        <div className="mx-auto grid max-w-[1600px] lg:min-h-[260px] lg:grid-cols-12">
-          <div className="relative z-20 flex items-center gap-4 px-6 py-10 sm:px-12 lg:col-span-5">
+        <div className="mx-auto grid max-w-[1600px] lg:min-h-[240px] lg:grid-cols-12">
+          <div className="relative z-20 flex items-center gap-3.5 px-5 py-6 sm:px-12 sm:py-9 lg:col-span-5">
             {activeCuisine !== "All" && (
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#C5A059]/45 bg-[#122117]/35 text-[#C5A059]">
-                <CuisineEmblemSVG cuisine={activeCuisine} className="h-9 w-9" />
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#C5A059]/45 bg-[#122117]/35 text-[#C5A059] sm:h-14 sm:w-14">
+                <CuisineEmblemSVG cuisine={activeCuisine} className="h-7 w-7 sm:h-9 sm:w-9" />
               </div>
             )}
-            <h1 className="font-royal text-4xl text-[#F8F4EA] sm:text-6xl">
+            <h1 className="font-royal text-3xl text-[#F8F4EA] sm:text-5xl lg:text-6xl">
               {headerTheme.title}
             </h1>
           </div>
 
-          <div className="relative min-h-[200px] overflow-hidden lg:col-span-7 lg:min-h-full">
+          <div className="relative h-[136px] overflow-hidden sm:h-[190px] lg:col-span-7 lg:h-auto lg:min-h-full">
             <svg
               aria-hidden="true"
               viewBox="0 0 180 420"
@@ -533,9 +539,9 @@ export const MenuPage: React.FC<MenuPageProps> = ({
             </div>
           </div>
 
-          {/* Mobile Quick Course Jump Strip */}
+          {/* Sticky Mobile Quick Course Jump Strip */}
           {asideLinks.length > 0 && (
-            <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto bg-[#EFE8D8]/85 px-4 py-2.5 lg:hidden">
+            <div className="no-scrollbar sticky top-16 z-30 flex flex-nowrap gap-1.5 overflow-x-auto border-b border-[#1B3022]/10 bg-[#EFE8D8]/95 px-3.5 py-2.5 backdrop-blur-md sm:top-20 lg:hidden">
               {asideLinks.map((lnk) => (
                 <button
                   key={lnk.id}
@@ -572,8 +578,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({
           </div>
         </aside>
 
-        {/* Minimalist Menu Charts — Clean Name + Price + Add (Click any dish for full details!) */}
-        <div className="n6-paper-texture min-w-0 flex-1 bg-[#F8F4EA] px-5 py-10 sm:px-10">
+        {/* Minimalist Menu Charts — Clean Mobile Cards + Desktop Ledger */}
+        <div className="n6-paper-texture min-w-0 flex-1 bg-[#F8F4EA] px-3.5 pt-6 pb-24 sm:px-10 sm:py-10 sm:pb-12">
           {cuisineSections.map((sec, secIdx) => (
             <div key={sec.cuisine} className="mb-16 last:mb-0">
               {/* Architectural Cuisine Chapter Banner */}
@@ -603,7 +609,11 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 
               <div className="space-y-12">
                 {sec.subGroups.map((sub) => (
-                  <section key={sub.subCategory} id={sub.anchorId}>
+                  <section
+                    key={sub.subCategory}
+                    id={sub.anchorId}
+                    className="scroll-mt-32 sm:scroll-mt-36 lg:scroll-mt-24"
+                  >
                     <div className="mb-4">
                       <hr className="c-double-rule text-[#1B3022]/40" />
                       <div className="mt-3 flex items-baseline justify-between gap-4">
@@ -638,7 +648,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                         return (
                           <div
                             key={dish.id}
-                            className="flex flex-col gap-2.5 rounded-2xl border-t border-[#1B3022]/12 px-2.5 py-4 transition-colors hover:bg-[#EFE8D8]/55 sm:px-3"
+                            className="mb-2.5 flex flex-col gap-2.5 rounded-2xl border border-[#C5A059]/25 bg-white/80 p-3.5 shadow-2xs transition-colors hover:bg-[#EFE8D8]/65 sm:mb-0 sm:rounded-none sm:border-0 sm:border-t sm:border-[#1B3022]/12 sm:bg-transparent sm:px-3 sm:py-4 sm:shadow-none"
                           >
                             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                               {/* Full Dish Name ALWAYS Visible (No Truncation on Mobile Devices of Any Size) */}
@@ -780,15 +790,62 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                       })}
                     </div>
 
-                    {/* Mandarin Court 7-Sauce Wok Matrix in Soft Sand #EFE8D8 (Zero red) */}
+                    {/* Mandarin Court 7-Sauce Wok Matrix — Mobile Tap Selector + Desktop Matrix */}
                     {sec.cuisine === "Mandarin Court (Oriental)" &&
                       sub.subCategory === "Oriental Main Course" &&
                       wokDish && (
-                        <div className="mt-6 rounded-2xl border border-[#13808E]/35 bg-[#EFE8D8] p-5 text-[#1B3022]">
+                        <div className="mt-6 rounded-2xl border border-[#13808E]/35 bg-[#EFE8D8] p-4 text-[#1B3022] sm:p-5">
                           <div className="font-clean mb-3 text-xs font-bold uppercase tracking-[0.16em] text-[#13808E]">
                             7-Sauce Wok Matrix
                           </div>
-                          <div className="overflow-x-auto">
+
+                          {/* Mobile Tap-Friendly Selector (< sm) */}
+                          <div className="space-y-3 sm:hidden">
+                            <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto pb-1">
+                              {MANDARIN_SAUCES.map((sauce) => (
+                                <button
+                                  key={sauce}
+                                  type="button"
+                                  onClick={() => setActiveWokSauce(sauce)}
+                                  className={`font-clean shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                                    activeWokSauce === sauce
+                                      ? "border-[#1B3022] bg-[#1B3022] text-[#C5A059]"
+                                      : "border-[#13808E]/30 bg-white text-[#1B3022]"
+                                  }`}
+                                >
+                                  {sauce}
+                                </button>
+                              ))}
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              {MANDARIN_PROTEINS.map((prot) => {
+                                const label = `${prot.label} · ${activeWokSauce}`;
+                                const cartKey = makeCartKey(wokDish.id, label);
+                                const qty = cartEntries[cartKey]?.qty || 0;
+                                return (
+                                  <button
+                                    key={prot.label}
+                                    type="button"
+                                    onClick={() => onAddToCart(wokDish, label, prot.price)}
+                                    className={`font-clean flex min-h-[44px] items-center justify-between rounded-xl border px-3 py-2 text-xs font-bold ${
+                                      qty > 0
+                                        ? "border-[#13808E] bg-[#13808E] text-white"
+                                        : "border-[#1B3022]/15 bg-white text-[#1B3022]"
+                                    }`}
+                                  >
+                                    <span className="truncate pr-1">{prot.label}</span>
+                                    <span className="tabular-nums shrink-0">
+                                      {qty > 0 ? `${qty}× ` : ""}
+                                      {formatINR(prot.price)}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Desktop Table (sm+) */}
+                          <div className="hidden overflow-x-auto sm:block">
                             <table className="font-clean w-full min-w-[540px] border-collapse text-left text-xs">
                               <thead>
                                 <tr className="border-b border-[#1B3022]/20 text-[11px] font-bold uppercase text-[#1B3022]">
@@ -869,6 +926,33 @@ export const MenuPage: React.FC<MenuPageProps> = ({
             </div>
           )}
         </div>
+      </div>
+
+      {/* Mobile Sticky Bottom Dining Action Dock (Waiter / Pay + Review Tray) */}
+      <div className="fixed inset-x-3 bottom-3 z-40 flex items-center gap-2 rounded-2xl border border-[#C5A059]/60 bg-[#1B3022]/95 p-2 text-[#F8F4EA] shadow-2xl backdrop-blur-md sm:hidden">
+        <button
+          type="button"
+          onClick={() => {
+            setCompanionTab("pay");
+            setCompanionOpen(true);
+          }}
+          className="font-clean inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#C5A059]/45 bg-[#122117] px-3 text-xs font-bold text-[#C5A059]"
+        >
+          <span>Split &amp; Pay</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenOrderDrawer}
+          className="font-clean inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#C5A059] px-4 text-xs font-bold text-[#1B3022]"
+        >
+          <MessageCircle className="h-4 w-4 text-[#1B3022]" />
+          <span>
+            {totalCartItems > 0
+              ? `Order Tray (${totalCartItems}) · ${formatINR(totalCartAmount)}`
+              : `Open Tray (${tableNumber})`}
+          </span>
+        </button>
       </div>
 
       <MenuQRModal

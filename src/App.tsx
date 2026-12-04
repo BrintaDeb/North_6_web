@@ -228,7 +228,9 @@ export function App() {
         <button
           type="button"
           onClick={() => setOrderDrawerOpen(true)}
-          className="fixed right-5 bottom-5 z-40 inline-flex items-center gap-3 rounded-full border border-[#C5A059] bg-[#1B3022] px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#F8F4EA] shadow-2xl transition-transform hover:scale-105"
+          className={`${
+            activeView === "menu" ? "hidden sm:inline-flex" : "inline-flex"
+          } fixed right-5 bottom-5 z-40 items-center gap-3 rounded-full border border-[#C5A059] bg-[#1B3022] px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#F8F4EA] shadow-2xl transition-transform hover:scale-105`}
         >
           <MessageCircle className="h-5 w-5 text-[#25D366]" />
           <span>
